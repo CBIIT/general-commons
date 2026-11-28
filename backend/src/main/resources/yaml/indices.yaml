@@ -118,31 +118,21 @@ indices:
       page_size: 5000
     update_queries:
       # program
-      - name: "Program"
-        # program_name
-        # program_acronym
-        query: |
-          MATCH (p:participant)
-          WITH DISTINCT p, "Not Applicable" AS na
-          SKIP $skip LIMIT $limit
-          OPTIONAL MATCH (p)-[:of_study]->(s:study)-[:of_program]->(pr:program)
-          RETURN DISTINCT
-            p.study_participant_id AS study_participant_id,
-            COLLECT(DISTINCT CASE WHEN pr IS NULL THEN na ELSE COALESCE(pr.program_name, na) END) AS program_name,
-            COLLECT(DISTINCT CASE WHEN pr IS NULL THEN na ELSE COALESCE(pr.program_acronym, na) END) AS program_acronym
+      - name: Program + Participant Samples
         page_size: 5000
-      # Participant Samples
-      - name: "Participant Samples"
-        # samples
-        # sample_ids
-        # is_tumor
-        # sample_types
-        # is_tumor_sort
-        # sample_types_sort
-        query: |
+        query: |-
           MATCH (p:participant)
-          WITH p, "Not specified in data" AS nsd, "Not Applicable" AS na
+          WITH DISTINCT p
           SKIP $skip LIMIT $limit
+          CALL { WITH p
+          WITH p, "Not Applicable" AS na
+          OPTIONAL MATCH (p)-[:of_study]->(s:study)-[:of_program]->(pr:program)
+          RETURN DISTINCT p.study_participant_id AS paired_left_study_participant_id,
+            COLLECT(DISTINCT CASE WHEN pr IS NULL THEN na ELSE COALESCE(pr.program_name, na) END) AS paired_left_program_name,
+            COLLECT(DISTINCT CASE WHEN pr IS NULL THEN na ELSE COALESCE(pr.program_acronym, na) END) AS paired_left_program_acronym
+          }
+          CALL { WITH p
+          WITH p, "Not specified in data" AS nsd, "Not Applicable" AS na
           OPTIONAL MATCH (p)<--(samp:sample)
           WITH p.study_participant_id AS study_participant_id, nsd, na,
             COLLECT(DISTINCT samp.sample_id) AS samples,
@@ -173,16 +163,24 @@ indices:
             WITH collect(sample_type) AS sorted_sample_types
             RETURN sorted_sample_types, reduce(s = '', i IN sorted_sample_types | s + i + '') AS sample_types_sort
           }
-          RETURN DISTINCT
-            study_participant_id,
-            sorted_samples AS samples,
-            sorted_samples AS sample_ids,
-            sorted_is_tumor AS is_tumor,
-            sorted_sample_types AS sample_types,
-            is_tumor_sort,
-            sample_types_sort
-        page_size: 5000
-      # Study
+          RETURN DISTINCT study_participant_id AS paired_right_study_participant_id,
+            sorted_samples AS paired_right_samples,
+            sorted_samples AS paired_right_sample_ids,
+            sorted_is_tumor AS paired_right_is_tumor,
+            sorted_sample_types AS paired_right_sample_types,
+            is_tumor_sort AS paired_right_is_tumor_sort,
+            sample_types_sort AS paired_right_sample_types_sort
+          }
+          WITH * WHERE paired_left_study_participant_id = paired_right_study_participant_id
+          RETURN paired_left_study_participant_id AS study_participant_id,
+            paired_left_program_name AS program_name,
+            paired_left_program_acronym AS program_acronym,
+            paired_right_samples AS samples,
+            paired_right_sample_ids AS sample_ids,
+            paired_right_is_tumor AS is_tumor,
+            paired_right_sample_types AS sample_types,
+            paired_right_is_tumor_sort AS is_tumor_sort,
+            paired_right_sample_types_sort AS sample_types_sort
       - name: "Study"
         # studies
         # phs_accession
@@ -361,27 +359,14 @@ indices:
             site_sort
         page_size: 5000
       # File Genomic Info 
-      - name: "File Genomic Info"
-        # library_strategies
-        # library_source_materials
-        # library_source_molecules
-        # library_layouts
-        # library_selections
-        # platforms
-        # instrument_models
-        # reference_genome_assemblies
-        # library_strategies_sort
-        # library_source_materials_sort
-        # library_source_molecules_sort
-        # library_layouts_sort
-        # library_selections_sort
-        # platforms_sort
-        # instrument_models_sort
-        # reference_genome_assemblies_sort
-        query: |
+      - name: File Genomic Info + File Imaging
+        page_size: 5000
+        query: |-
           MATCH (p:participant)
           WITH DISTINCT p
           SKIP $skip LIMIT $limit
+          CALL { WITH p
+          WITH p
           OPTIONAL MATCH (f:file)-[:of_participant]->(p)
           WITH DISTINCT f, p.study_participant_id AS study_participant_id, "Not specified in data" AS nsd, "Not Applicable" AS na
           OPTIONAL MATCH (f)<-[:of_file]-(g:genomic_info)
@@ -458,39 +443,26 @@ indices:
             ORDER BY reference_genome_assembly
             RETURN reduce(s = '', i IN collect(reference_genome_assembly) | s + i + '') AS reference_genome_assemblies_sort
           }
-          RETURN DISTINCT 
-            study_participant_id,
-            library_strategies,
-            library_source_materials,
-            library_source_molecules,
-            library_layouts,
-            library_selections,
-            platforms,
-            instrument_models,
-            reference_genome_assemblies,
-            library_strategies_sort,
-            library_source_materials_sort,
-            library_source_molecules_sort,
-            library_layouts_sort,
-            library_selections_sort,
-            platforms_sort,
-            instrument_models_sort,
-            reference_genome_assemblies_sort
-        page_size: 5000
-      # File Imaging
-      - name: "File Imaging"
-        # image_modality
-        # organ_or_tissue
-        # tissue_fixative
-        # imaging_assay_type
-        # image_modality_sort
-        # organ_or_tissue_sort
-        # tissue_fixative_sort
-        # imaging_assay_type_sort
-        query: |
-          MATCH (p:participant)
-          WITH DISTINCT p
-          SKIP $skip LIMIT $limit
+          RETURN DISTINCT study_participant_id AS paired_left_study_participant_id,
+            library_strategies AS paired_left_library_strategies,
+            library_source_materials AS paired_left_library_source_materials,
+            library_source_molecules AS paired_left_library_source_molecules,
+            library_layouts AS paired_left_library_layouts,
+            library_selections AS paired_left_library_selections,
+            platforms AS paired_left_platforms,
+            instrument_models AS paired_left_instrument_models,
+            reference_genome_assemblies AS paired_left_reference_genome_assemblies,
+            library_strategies_sort AS paired_left_library_strategies_sort,
+            library_source_materials_sort AS paired_left_library_source_materials_sort,
+            library_source_molecules_sort AS paired_left_library_source_molecules_sort,
+            library_layouts_sort AS paired_left_library_layouts_sort,
+            library_selections_sort AS paired_left_library_selections_sort,
+            platforms_sort AS paired_left_platforms_sort,
+            instrument_models_sort AS paired_left_instrument_models_sort,
+            reference_genome_assemblies_sort AS paired_left_reference_genome_assemblies_sort
+          }
+          CALL { WITH p
+          WITH p
           OPTIONAL MATCH (f:file)-[:of_participant]->(p)
           WITH DISTINCT f, p.study_participant_id AS study_participant_id, "Not specified in data" AS nsd, "Not Applicable" AS na
           OPTIONAL MATCH (f)<-[:of_file]-(i:image)
@@ -536,28 +508,50 @@ indices:
             ORDER BY assay_type
             RETURN reduce(s = '', i IN collect(assay_type) | s + i + '') AS imaging_assay_type_sort
           }
-          RETURN DISTINCT 
-            study_participant_id,
-            organ_or_tissue,
-            image_modality,
-            imaging_assay_type,
-            tissue_fixative,
-            image_modality_sort,
-            organ_or_tissue_sort,
-            tissue_fixative_sort,
-            imaging_assay_type_sort
+          RETURN DISTINCT study_participant_id AS paired_right_study_participant_id,
+            organ_or_tissue AS paired_right_organ_or_tissue,
+            image_modality AS paired_right_image_modality,
+            imaging_assay_type AS paired_right_imaging_assay_type,
+            tissue_fixative AS paired_right_tissue_fixative,
+            image_modality_sort AS paired_right_image_modality_sort,
+            organ_or_tissue_sort AS paired_right_organ_or_tissue_sort,
+            tissue_fixative_sort AS paired_right_tissue_fixative_sort,
+            imaging_assay_type_sort AS paired_right_imaging_assay_type_sort
+          }
+          WITH * WHERE paired_left_study_participant_id = paired_right_study_participant_id
+          RETURN paired_left_study_participant_id AS study_participant_id,
+            paired_left_library_strategies AS library_strategies,
+            paired_left_library_source_materials AS library_source_materials,
+            paired_left_library_source_molecules AS library_source_molecules,
+            paired_left_library_layouts AS library_layouts,
+            paired_left_library_selections AS library_selections,
+            paired_left_platforms AS platforms,
+            paired_left_instrument_models AS instrument_models,
+            paired_left_reference_genome_assemblies AS reference_genome_assemblies,
+            paired_left_library_strategies_sort AS library_strategies_sort,
+            paired_left_library_source_materials_sort AS library_source_materials_sort,
+            paired_left_library_source_molecules_sort AS library_source_molecules_sort,
+            paired_left_library_layouts_sort AS library_layouts_sort,
+            paired_left_library_selections_sort AS library_selections_sort,
+            paired_left_platforms_sort AS platforms_sort,
+            paired_left_instrument_models_sort AS instrument_models_sort,
+            paired_left_reference_genome_assemblies_sort AS reference_genome_assemblies_sort,
+            paired_right_organ_or_tissue AS organ_or_tissue,
+            paired_right_image_modality AS image_modality,
+            paired_right_imaging_assay_type AS imaging_assay_type,
+            paired_right_tissue_fixative AS tissue_fixative,
+            paired_right_image_modality_sort AS image_modality_sort,
+            paired_right_organ_or_tissue_sort AS organ_or_tissue_sort,
+            paired_right_tissue_fixative_sort AS tissue_fixative_sort,
+            paired_right_imaging_assay_type_sort AS imaging_assay_type_sort
+      - name: File Proteomic + caNanoLab Protocol
         page_size: 5000
-      # File Proteomic
-      - name: "File Proteomic"
-        # analytical_fractions
-        # instrument_makes
-        # aliquot_ids
-        # proteomic_instrument_models
-        # proteomic_design_descriptions
-        query: |
+        query: |-
           MATCH (p:participant)
           WITH DISTINCT p
           SKIP $skip LIMIT $limit
+          CALL { WITH p
+          WITH p
           OPTIONAL MATCH (f:file)-[:of_participant]->(p)
           WITH DISTINCT f, p.study_participant_id AS study_participant_id, "Not specified in data" AS nsd, "Not Applicable" AS na
           OPTIONAL MATCH (f)<-[:of_file]-(pr:proteomic)
@@ -567,25 +561,15 @@ indices:
             COLLECT(DISTINCT CASE WHEN pr IS NULL THEN null ELSE COALESCE(pr.aliquot_id, nsd) END) AS aliquot_ids_raw,
             COLLECT(DISTINCT CASE WHEN pr IS NULL THEN null ELSE COALESCE(pr.proteomic_instrument_model, nsd) END) AS proteomic_instrument_models_raw,
             COLLECT(DISTINCT CASE WHEN pr IS NULL THEN null ELSE COALESCE(pr.proteomic_design_description, nsd) END) AS proteomic_design_descriptions_raw
-          RETURN DISTINCT 
-            study_participant_id,
-            CASE WHEN size(analytical_fractions_raw)=0 THEN [na] ELSE analytical_fractions_raw END AS analytical_fractions,
-            CASE WHEN size(instrument_makes_raw)=0 THEN [na] ELSE instrument_makes_raw END AS instrument_makes,
-            CASE WHEN size(aliquot_ids_raw)=0 THEN [na] ELSE aliquot_ids_raw END AS aliquot_ids,
-            CASE WHEN size(proteomic_instrument_models_raw)=0 THEN [na] ELSE proteomic_instrument_models_raw END AS proteomic_instrument_models,
-            CASE WHEN size(proteomic_design_descriptions_raw)=0 THEN [na] ELSE proteomic_design_descriptions_raw END AS proteomic_design_descriptions
-        page_size: 5000
-      # caNanoLab Protocol
-      - name: "caNanoLab Protocol"
-        # protocol_pk_ids
-        # protocol_names
-        # protocol_types
-        # doi_urls
-        # dois
-        query: |
-          MATCH (p:participant)
-          WITH DISTINCT p
-          SKIP $skip LIMIT $limit
+          RETURN DISTINCT study_participant_id AS paired_left_study_participant_id,
+            CASE WHEN size(analytical_fractions_raw)=0 THEN [na] ELSE analytical_fractions_raw END AS paired_left_analytical_fractions,
+            CASE WHEN size(instrument_makes_raw)=0 THEN [na] ELSE instrument_makes_raw END AS paired_left_instrument_makes,
+            CASE WHEN size(aliquot_ids_raw)=0 THEN [na] ELSE aliquot_ids_raw END AS paired_left_aliquot_ids,
+            CASE WHEN size(proteomic_instrument_models_raw)=0 THEN [na] ELSE proteomic_instrument_models_raw END AS paired_left_proteomic_instrument_models,
+            CASE WHEN size(proteomic_design_descriptions_raw)=0 THEN [na] ELSE proteomic_design_descriptions_raw END AS paired_left_proteomic_design_descriptions
+          }
+          CALL { WITH p
+          WITH p
           WITH p, "Not specified in data" AS nsd, "Not Applicable" AS na
           OPTIONAL MATCH (p)<-[*]-(proto:Protocol)
           WITH p, nsd, na,
@@ -594,54 +578,62 @@ indices:
             COLLECT(DISTINCT CASE WHEN proto IS NULL THEN null ELSE COALESCE(proto.protocol_type, nsd) END) AS protocol_types_raw,
             COLLECT(DISTINCT CASE WHEN proto IS NULL THEN null ELSE COALESCE(proto.doi_url, nsd) END) AS doi_urls_raw,
             COLLECT(DISTINCT CASE WHEN proto IS NULL THEN null ELSE COALESCE(proto.doi, nsd) END) AS dois_raw
-          RETURN DISTINCT
-            p.study_participant_id AS study_participant_id,
-            CASE WHEN size(protocol_pk_ids_raw)=0 THEN [na] ELSE protocol_pk_ids_raw END AS protocol_pk_ids,
-            CASE WHEN size(protocol_names_raw)=0 THEN [na] ELSE protocol_names_raw END AS protocol_names,
-            CASE WHEN size(protocol_types_raw)=0 THEN [na] ELSE protocol_types_raw END AS protocol_types,
-            CASE WHEN size(doi_urls_raw)=0 THEN [na] ELSE doi_urls_raw END AS doi_urls,
-            CASE WHEN size(dois_raw)=0 THEN [na] ELSE dois_raw END AS dois
+          RETURN DISTINCT p.study_participant_id AS paired_right_study_participant_id,
+            CASE WHEN size(protocol_pk_ids_raw)=0 THEN [na] ELSE protocol_pk_ids_raw END AS paired_right_protocol_pk_ids,
+            CASE WHEN size(protocol_names_raw)=0 THEN [na] ELSE protocol_names_raw END AS paired_right_protocol_names,
+            CASE WHEN size(protocol_types_raw)=0 THEN [na] ELSE protocol_types_raw END AS paired_right_protocol_types,
+            CASE WHEN size(doi_urls_raw)=0 THEN [na] ELSE doi_urls_raw END AS paired_right_doi_urls,
+            CASE WHEN size(dois_raw)=0 THEN [na] ELSE dois_raw END AS paired_right_dois
+          }
+          WITH * WHERE paired_left_study_participant_id = paired_right_study_participant_id
+          RETURN paired_left_study_participant_id AS study_participant_id,
+            paired_left_analytical_fractions AS analytical_fractions,
+            paired_left_instrument_makes AS instrument_makes,
+            paired_left_aliquot_ids AS aliquot_ids,
+            paired_left_proteomic_instrument_models AS proteomic_instrument_models,
+            paired_left_proteomic_design_descriptions AS proteomic_design_descriptions,
+            paired_right_protocol_pk_ids AS protocol_pk_ids,
+            paired_right_protocol_names AS protocol_names,
+            paired_right_protocol_types AS protocol_types,
+            paired_right_doi_urls AS doi_urls,
+            paired_right_dois AS dois
+      - name: caNanoLab Publication + caNanoLab Composition
         page_size: 5000
-      # caNanoLab Publication
-      - name: "caNanoLab Publication"
-        # publication_titles
-        # publication_statuses
-        # pub_ids
-        query: |
+        query: |-
           MATCH (p:participant)
           WITH DISTINCT p
           SKIP $skip LIMIT $limit
+          CALL { WITH p
+          WITH p
           WITH p, "Not specified in data" AS nsd, "Not Applicable" AS na
           OPTIONAL MATCH (p)<-[*]-(pub:Publication)
           WITH p, nsd, na,
             COLLECT(DISTINCT CASE WHEN pub IS NULL THEN null ELSE COALESCE(pub.Publication_Title, nsd) END) AS publication_titles_raw,
             COLLECT(DISTINCT CASE WHEN pub IS NULL THEN null ELSE COALESCE(pub.Publication_Status, nsd) END) AS publication_statuses_raw,
             COLLECT(DISTINCT CASE WHEN pub IS NULL THEN null ELSE COALESCE(pub.DOI_or_Pub_ID, nsd) END) AS pub_ids_raw
-          RETURN DISTINCT
-            p.study_participant_id AS study_participant_id,
-            CASE WHEN size(publication_titles_raw)=0 THEN [na] ELSE publication_titles_raw END AS publication_titles,
-            CASE WHEN size(publication_statuses_raw)=0 THEN [na] ELSE publication_statuses_raw END AS publication_statuses,
-            CASE WHEN size(pub_ids_raw)=0 THEN [na] ELSE pub_ids_raw END AS pub_ids
-        page_size: 5000
-      # caNanoLab Composition
-      - name: "caNanoLab Composition"
-        # nanomaterial_entities
-        # functionalizing_entities
-        query: |
-          MATCH (p:participant)
-          WITH DISTINCT p
-          SKIP $skip LIMIT $limit
+          RETURN DISTINCT p.study_participant_id AS paired_left_study_participant_id,
+            CASE WHEN size(publication_titles_raw)=0 THEN [na] ELSE publication_titles_raw END AS paired_left_publication_titles,
+            CASE WHEN size(publication_statuses_raw)=0 THEN [na] ELSE publication_statuses_raw END AS paired_left_publication_statuses,
+            CASE WHEN size(pub_ids_raw)=0 THEN [na] ELSE pub_ids_raw END AS paired_left_pub_ids
+          }
+          CALL { WITH p
+          WITH p
           WITH p, "Not specified in data" AS nsd, "Not Applicable" AS na
           OPTIONAL MATCH (p)<-[*]-(comp:Composition)
           WITH p, nsd, na,
             COLLECT(DISTINCT CASE WHEN comp IS NULL OR comp.Nanomaterial_Entity_Type = "[]" THEN null ELSE COALESCE(replace(replace(replace(comp.Nanomaterial_Entity_Type, '[', ''), ']', ''), '"', ''), nsd) END) AS nanomaterial_entities_raw,
             COLLECT(DISTINCT CASE WHEN comp IS NULL OR comp.Functionalizing_Entity_Type = "[]" THEN null ELSE COALESCE(replace(replace(replace(comp.Functionalizing_Entity_Type, '[', ''), ']', ''), '"', ''), nsd) END) AS functionalizing_entities_raw
-          RETURN DISTINCT
-            p.study_participant_id AS study_participant_id,
-            CASE WHEN size(nanomaterial_entities_raw)=0 THEN [na] ELSE nanomaterial_entities_raw END AS nanomaterial_entities,
-            CASE WHEN size(functionalizing_entities_raw)=0 THEN [na] ELSE functionalizing_entities_raw END AS functionalizing_entities
-        page_size: 5000
-      # caNanoLab Characterization
+          RETURN DISTINCT p.study_participant_id AS paired_right_study_participant_id,
+            CASE WHEN size(nanomaterial_entities_raw)=0 THEN [na] ELSE nanomaterial_entities_raw END AS paired_right_nanomaterial_entities,
+            CASE WHEN size(functionalizing_entities_raw)=0 THEN [na] ELSE functionalizing_entities_raw END AS paired_right_functionalizing_entities
+          }
+          WITH * WHERE paired_left_study_participant_id = paired_right_study_participant_id
+          RETURN paired_left_study_participant_id AS study_participant_id,
+            paired_left_publication_titles AS publication_titles,
+            paired_left_publication_statuses AS publication_statuses,
+            paired_left_pub_ids AS pub_ids,
+            paired_right_nanomaterial_entities AS nanomaterial_entities,
+            paired_right_functionalizing_entities AS functionalizing_entities
       - name: "caNanoLab Characterization"
         # characterization_types
         # characterization_names
@@ -800,13 +792,14 @@ indices:
       page_size: 5000
     update_queries:
       # program
-      - name: "Program"
-        # program_name
-        # program_acronym
-        query: |
+      - name: Program + Sample Participants
+        page_size: 5000
+        query: |-
           MATCH (samp:sample)
-          WITH DISTINCT samp, "Not Applicable" AS na
+          WITH DISTINCT samp
           SKIP $skip LIMIT $limit
+          CALL { WITH samp
+          WITH samp, "Not Applicable" AS na
           OPTIONAL MATCH (samp)-[:of_study]->(:study)-[:of_program]->(pr_direct:program)
           OPTIONAL MATCH (samp)-[:of_participant]->(:participant)-[:of_study]->(:study)-[:of_program]->(pr_via:program)
           WITH samp, na,
@@ -818,21 +811,12 @@ indices:
               WHEN size(via_programs) > 0 THEN via_programs[0]
               ELSE null
             END AS pr
-          RETURN DISTINCT
-            samp.sample_id AS sample_id,
-            COLLECT(DISTINCT CASE WHEN pr IS NULL THEN na ELSE COALESCE(pr.program_name, na) END) AS program_name,
-            COLLECT(DISTINCT CASE WHEN pr IS NULL THEN na ELSE COALESCE(pr.program_acronym, na) END) AS program_acronym
-        page_size: 5000
-      # Sample Participants
-      - name: "Sample Participants"
-        # participant_ids
-        # subject_ids
-        # subject_ids_filter
-        # sex
-        query: |
-          MATCH (samp:sample)
-          WITH DISTINCT samp
-          SKIP $skip LIMIT $limit
+          RETURN DISTINCT samp.sample_id AS paired_left_sample_id,
+            COLLECT(DISTINCT CASE WHEN pr IS NULL THEN na ELSE COALESCE(pr.program_name, na) END) AS paired_left_program_name,
+            COLLECT(DISTINCT CASE WHEN pr IS NULL THEN na ELSE COALESCE(pr.program_acronym, na) END) AS paired_left_program_acronym
+          }
+          CALL { WITH samp
+          WITH samp
           OPTIONAL MATCH (samp)-[:of_participant]->(p:participant)
           WITH DISTINCT samp, p, "Not specified in data" AS nsd, "Not Applicable" AS na
           WITH samp, nsd, na,
@@ -842,14 +826,20 @@ indices:
           WITH samp, nsd, na, participant_ids, subject_ids_filter, sex_values,
             CASE WHEN size(participant_ids) > 0 THEN participant_ids[0] ELSE na END AS subject_ids,
             CASE WHEN size(sex_values) > 0 THEN sex_values[0] ELSE na END AS sex
-          RETURN DISTINCT
-            samp.sample_id AS sample_id,
-            participant_ids,
-            subject_ids,
-            subject_ids_filter,
-            sex
-        page_size: 5000
-      # Study
+          RETURN DISTINCT samp.sample_id AS paired_right_sample_id,
+            participant_ids AS paired_right_participant_ids,
+            subject_ids AS paired_right_subject_ids,
+            subject_ids_filter AS paired_right_subject_ids_filter,
+            sex AS paired_right_sex
+          }
+          WITH * WHERE paired_left_sample_id = paired_right_sample_id
+          RETURN paired_left_sample_id AS sample_id,
+            paired_left_program_name AS program_name,
+            paired_left_program_acronym AS program_acronym,
+            paired_right_participant_ids AS participant_ids,
+            paired_right_subject_ids AS subject_ids,
+            paired_right_subject_ids_filter AS subject_ids_filter,
+            paired_right_sex AS sex
       - name: "Study"
         # studies
         # study_name
@@ -933,141 +923,17 @@ indices:
             number_of_study_samples
         page_size: 1
       # Files
-      - name: "Files"
-        # files
-        # file_ids
-        # experimental_strategies
-        # file_types
-        # files_is_supplementary_file_filter
-        # experimental_strategies_sort
-        # file_types_sort
-        query: |
-          MATCH (samp:sample)
-          WITH DISTINCT samp
-          SKIP $skip LIMIT $limit
-          OPTIONAL MATCH (samp)<-[*]-(f:file)
-          WITH samp.sample_id AS sample_id, COLLECT(DISTINCT f) AS fs, COLLECT(DISTINCT f.file_id) AS files, "Not specified in data" AS nsd, "Not Applicable" AS na
-          CALL {
-            WITH files
-            UNWIND files AS file
-            WITH file
-            ORDER BY file
-            RETURN collect(file) AS sorted_files
-          }
-          CALL {
-            WITH sample_id, fs, nsd, na
-            WITH sample_id, nsd, na, fs
-            WITH sample_id, nsd, na, CASE WHEN fs IS NULL OR size(fs)=0 THEN [] ELSE fs END AS fs
-            WITH sample_id, nsd, na, fs, size(fs) = 0 AS no_files
-            UNWIND (CASE WHEN size(fs) = 0 THEN [null] ELSE fs END) AS f
-            WITH 
-              sample_id, f, nsd, na, no_files,
-              CASE WHEN f IS NULL THEN null ELSE split(replace(replace(replace(f.experimental_strategy_and_data_subtypes, '[', ''), ']', ''), '"', ''), ", ") END AS experimental_strategies
-            WITH 
-              sample_id, f, nsd, na, no_files,
-              CASE WHEN no_files THEN [na] WHEN experimental_strategies IS NULL OR size(experimental_strategies)=0 THEN [nsd] ELSE experimental_strategies END AS experimental_strategies
-            UNWIND experimental_strategies AS experimental_strategy
-            RETURN 
-              COLLECT(DISTINCT COALESCE(experimental_strategy, nsd)) AS experimental_strategies,
-              COLLECT(DISTINCT CASE WHEN f IS NULL THEN na ELSE COALESCE(f.file_type, nsd) END) AS file_types,
-              COLLECT(DISTINCT CASE WHEN f IS NULL THEN false ELSE COALESCE(f.is_supplementary_file, false) END) AS files_is_supplementary_file_filter
-          }
-          CALL {
-            WITH experimental_strategies, nsd, na
-            WITH CASE WHEN experimental_strategies IS NULL OR size(experimental_strategies)=0 THEN [na] ELSE experimental_strategies END AS experimental_strategies
-            UNWIND experimental_strategies AS experimental_strategy
-            WITH experimental_strategy
-            ORDER BY experimental_strategy
-            WITH collect(experimental_strategy) AS sorted_experimental_strategies
-            RETURN sorted_experimental_strategies, reduce(s = '', i IN sorted_experimental_strategies | s + i + '') AS experimental_strategies_sort
-          }
-          CALL {
-            WITH file_types, nsd, na
-            WITH CASE WHEN file_types IS NULL OR size(file_types)=0 THEN [na] ELSE file_types END AS file_types
-            UNWIND file_types AS file_type
-            WITH file_type
-            ORDER BY file_type
-            WITH collect(file_type) AS sorted_file_types
-            RETURN sorted_file_types, reduce(s = '', i IN sorted_file_types | s + i + '') AS file_types_sort
-          }
-          RETURN DISTINCT
-            sample_id,
-            sorted_files AS files,
-            sorted_files AS file_ids,
-            sorted_experimental_strategies AS experimental_strategies,
-            sorted_file_types AS file_types,
-            files_is_supplementary_file_filter,
-            files_is_supplementary_file_filter AS is_supplementary_file,
-            experimental_strategies_sort,
-            file_types_sort
+      - name: Files + Diagnoses
         page_size: 5000
-      # File Diagnoses
-      - name: "Diagnoses"
-        # primary_diagnoses
-        # primary_diagnoses_sort
-        # site
-        # site_sort
-        query: |
+        query: "MATCH (samp:sample)\nWITH DISTINCT samp\nSKIP $skip LIMIT $limit\nCALL { WITH samp\nWITH samp\nOPTIONAL MATCH (samp)<-[*]-(f:file)\nWITH samp.sample_id AS sample_id, COLLECT(DISTINCT f) AS fs, COLLECT(DISTINCT f.file_id) AS files, \"Not specified in data\" AS nsd, \"Not Applicable\" AS na\nCALL {\n  WITH files\n  UNWIND files AS file\n  WITH file\n  ORDER BY file\n  RETURN collect(file) AS sorted_files\n}\nCALL {\n  WITH sample_id, fs, nsd, na\n  WITH sample_id, nsd, na, fs\n  WITH sample_id, nsd, na, CASE WHEN fs IS NULL OR size(fs)=0 THEN [] ELSE fs END AS fs\n  WITH sample_id, nsd, na, fs, size(fs) = 0 AS no_files\n  UNWIND (CASE WHEN size(fs) = 0 THEN [null] ELSE fs END) AS f\n  WITH \n    sample_id, f, nsd, na, no_files,\n    CASE WHEN f IS NULL THEN null ELSE split(replace(replace(replace(f.experimental_strategy_and_data_subtypes, '[', ''), ']', ''), '\"', ''), \", \") END AS experimental_strategies\n  WITH \n    sample_id, f, nsd, na, no_files,\n    CASE WHEN no_files THEN [na] WHEN experimental_strategies IS NULL OR size(experimental_strategies)=0 THEN [nsd] ELSE experimental_strategies END AS experimental_strategies\n  UNWIND experimental_strategies AS experimental_strategy\n  RETURN \n    COLLECT(DISTINCT COALESCE(experimental_strategy, nsd)) AS experimental_strategies,\n    COLLECT(DISTINCT CASE WHEN f IS NULL THEN na ELSE COALESCE(f.file_type, nsd) END) AS file_types,\n    COLLECT(DISTINCT CASE WHEN f IS NULL THEN false ELSE COALESCE(f.is_supplementary_file, false) END) AS files_is_supplementary_file_filter\n}\nCALL {\n  WITH experimental_strategies, nsd, na\n  WITH CASE WHEN experimental_strategies IS NULL OR size(experimental_strategies)=0 THEN [na] ELSE experimental_strategies END AS experimental_strategies\n  UNWIND experimental_strategies AS experimental_strategy\n  WITH experimental_strategy\n  ORDER BY experimental_strategy\n  WITH collect(experimental_strategy) AS sorted_experimental_strategies\n  RETURN sorted_experimental_strategies, reduce(s = '', i IN sorted_experimental_strategies | s + i + '') AS experimental_strategies_sort\n}\nCALL {\n  WITH file_types, nsd, na\n  WITH CASE WHEN file_types IS NULL OR size(file_types)=0 THEN [na] ELSE file_types END AS file_types\n  UNWIND file_types AS file_type\n  WITH file_type\n  ORDER BY file_type\n  WITH collect(file_type) AS sorted_file_types\n  RETURN sorted_file_types, reduce(s = '', i IN sorted_file_types | s + i + '') AS file_types_sort\n}\nRETURN DISTINCT sample_id AS paired_left_sample_id,\n  sorted_files AS paired_left_files,\n  sorted_files AS paired_left_file_ids,\n  sorted_experimental_strategies AS paired_left_experimental_strategies,\n  sorted_file_types AS paired_left_file_types,\n  files_is_supplementary_file_filter AS paired_left_files_is_supplementary_file_filter,\n  files_is_supplementary_file_filter AS paired_left_is_supplementary_file,\n  experimental_strategies_sort AS paired_left_experimental_strategies_sort,\n  file_types_sort AS paired_left_file_types_sort\n}\nCALL { WITH samp\nWITH samp\nWITH samp, \"Not specified in data\" AS nsd, \"Not Applicable\" AS na\nOPTIONAL MATCH (samp)-->(p:participant)<--(diag1:diagnosis)\nOPTIONAL MATCH (diag2:diagnosis)-->(samp)\nWITH samp, [diag1, diag2] AS diag_list, nsd, na\nUNWIND diag_list AS diag\nWITH DISTINCT diag as diag, samp, nsd, na\nWITH samp.sample_id AS sample_id, nsd, na,\n  COLLECT(DISTINCT CASE WHEN diag IS NULL THEN null ELSE COALESCE(diag.primary_diagnosis, nsd) END) AS primary_diagnoses,\n  COLLECT(DISTINCT CASE WHEN diag IS NULL THEN null ELSE COALESCE(diag.primary_site, nsd) END) AS site\nWITH sample_id, nsd, na,\n  CASE WHEN site IS NULL OR SIZE(site) = 0 THEN [na] ELSE site END AS site,\n  CASE WHEN primary_diagnoses IS NULL OR SIZE(primary_diagnoses) = 0 THEN [na] ELSE primary_diagnoses END AS primary_diagnoses\nCALL {\n  WITH primary_diagnoses, na\n  WITH CASE WHEN primary_diagnoses IS NULL OR size(primary_diagnoses)=0 THEN [na] ELSE primary_diagnoses END AS primary_diagnoses\n  UNWIND primary_diagnoses AS primary_diagnosis\n  WITH primary_diagnosis\n  ORDER BY primary_diagnosis\n  RETURN reduce(s = '', i IN collect(primary_diagnosis) | s + i + '') AS primary_diagnoses_sort\n}\nCALL {\n  WITH site, na\n  WITH CASE WHEN site IS NULL OR size(site)=0 THEN [na] ELSE site END AS site\n  UNWIND site AS site_value\n  WITH site_value\n  ORDER BY site_value\n  RETURN reduce(s = '', i IN collect(site_value) | s + i + '') AS site_sort\n}\nRETURN DISTINCT sample_id AS paired_right_sample_id,\n  primary_diagnoses AS paired_right_primary_diagnoses,\n  primary_diagnoses_sort AS paired_right_primary_diagnoses_sort,\n  site AS paired_right_site,\n  site_sort AS paired_right_site_sort\n}\nWITH * WHERE paired_left_sample_id = paired_right_sample_id\nRETURN paired_left_sample_id AS sample_id,\n  paired_left_files AS files,\n  paired_left_file_ids AS file_ids,\n  paired_left_experimental_strategies AS experimental_strategies,\n  paired_left_file_types AS file_types,\n  paired_left_files_is_supplementary_file_filter AS files_is_supplementary_file_filter,\n  paired_left_is_supplementary_file AS is_supplementary_file,\n  paired_left_experimental_strategies_sort AS experimental_strategies_sort,\n  paired_left_file_types_sort AS file_types_sort,\n  paired_right_primary_diagnoses AS primary_diagnoses,\n  paired_right_primary_diagnoses_sort AS primary_diagnoses_sort,\n  paired_right_site AS site,\n  paired_right_site_sort AS site_sort"
+      - name: File Genomic Info + File Imaging
+        page_size: 5000
+        query: |-
           MATCH (samp:sample)
           WITH DISTINCT samp
           SKIP $skip LIMIT $limit
-          WITH samp, "Not specified in data" AS nsd, "Not Applicable" AS na
-          OPTIONAL MATCH (samp)-->(p:participant)<--(diag1:diagnosis)
-          OPTIONAL MATCH (diag2:diagnosis)-->(samp)
-          WITH samp, [diag1, diag2] AS diag_list, nsd, na
-          UNWIND diag_list AS diag
-          WITH DISTINCT diag as diag, samp, nsd, na
-          WITH samp.sample_id AS sample_id, nsd, na,
-            COLLECT(DISTINCT CASE WHEN diag IS NULL THEN null ELSE COALESCE(diag.primary_diagnosis, nsd) END) AS primary_diagnoses,
-            COLLECT(DISTINCT CASE WHEN diag IS NULL THEN null ELSE COALESCE(diag.primary_site, nsd) END) AS site
-          WITH sample_id, nsd, na,
-            CASE WHEN site IS NULL OR SIZE(site) = 0 THEN [na] ELSE site END AS site,
-            CASE WHEN primary_diagnoses IS NULL OR SIZE(primary_diagnoses) = 0 THEN [na] ELSE primary_diagnoses END AS primary_diagnoses
-          CALL {
-            WITH primary_diagnoses, na
-            WITH CASE WHEN primary_diagnoses IS NULL OR size(primary_diagnoses)=0 THEN [na] ELSE primary_diagnoses END AS primary_diagnoses
-            UNWIND primary_diagnoses AS primary_diagnosis
-            WITH primary_diagnosis
-            ORDER BY primary_diagnosis
-            RETURN reduce(s = '', i IN collect(primary_diagnosis) | s + i + '') AS primary_diagnoses_sort
-          }
-          CALL {
-            WITH site, na
-            WITH CASE WHEN site IS NULL OR size(site)=0 THEN [na] ELSE site END AS site
-            UNWIND site AS site_value
-            WITH site_value
-            ORDER BY site_value
-            RETURN reduce(s = '', i IN collect(site_value) | s + i + '') AS site_sort
-          }
-          RETURN DISTINCT
-            sample_id,
-            primary_diagnoses,
-            primary_diagnoses_sort,
-            site,
-            site_sort
-        page_size: 20000
-      # File Genomic Info 
-      - name: "File Genomic Info"
-        # library_strategies
-        # library_source_materials
-        # library_source_molecules
-        # library_layouts
-        # library_selections
-        # platforms
-        # instrument_models
-        # reference_genome_assemblies
-        # library_strategies_sort
-        # library_source_materials_sort
-        # library_source_molecules_sort
-        # library_layouts_sort
-        # library_selections_sort
-        # platforms_sort
-        # instrument_models_sort
-        # reference_genome_assemblies_sort
-        query: |
-          MATCH (samp:sample)
-          WITH DISTINCT samp
-          SKIP $skip LIMIT $limit
+          CALL { WITH samp
+          WITH samp
           OPTIONAL MATCH (samp)<-[*]-(f:file)
           WITH DISTINCT samp.sample_id AS sample_id, f, "Not specified in data" AS nsd, "Not Applicable" AS na
           OPTIONAL MATCH (f)<-[:of_file]-(g:genomic_info)
@@ -1144,39 +1010,26 @@ indices:
             ORDER BY reference_genome_assembly
             RETURN reduce(s = '', i IN collect(reference_genome_assembly) | s + i + '') AS reference_genome_assemblies_sort
           }
-          RETURN DISTINCT 
-            sample_id,
-            library_strategies,
-            library_source_materials,
-            library_source_molecules,
-            library_layouts,
-            library_selections,
-            platforms,
-            instrument_models,
-            reference_genome_assemblies,
-            library_strategies_sort,
-            library_source_materials_sort,
-            library_source_molecules_sort,
-            library_layouts_sort,
-            library_selections_sort,
-            platforms_sort,
-            instrument_models_sort,
-            reference_genome_assemblies_sort
-        page_size: 5000
-      # File Imaging
-      - name: "File Imaging"
-        # image_modality
-        # organ_or_tissue
-        # tissue_fixative
-        # imaging_assay_type
-        # image_modality_sort
-        # organ_or_tissue_sort
-        # tissue_fixative_sort
-        # imaging_assay_type_sort
-        query: |
-          MATCH (samp:sample)
-          WITH DISTINCT samp
-          SKIP $skip LIMIT $limit
+          RETURN DISTINCT sample_id AS paired_left_sample_id,
+            library_strategies AS paired_left_library_strategies,
+            library_source_materials AS paired_left_library_source_materials,
+            library_source_molecules AS paired_left_library_source_molecules,
+            library_layouts AS paired_left_library_layouts,
+            library_selections AS paired_left_library_selections,
+            platforms AS paired_left_platforms,
+            instrument_models AS paired_left_instrument_models,
+            reference_genome_assemblies AS paired_left_reference_genome_assemblies,
+            library_strategies_sort AS paired_left_library_strategies_sort,
+            library_source_materials_sort AS paired_left_library_source_materials_sort,
+            library_source_molecules_sort AS paired_left_library_source_molecules_sort,
+            library_layouts_sort AS paired_left_library_layouts_sort,
+            library_selections_sort AS paired_left_library_selections_sort,
+            platforms_sort AS paired_left_platforms_sort,
+            instrument_models_sort AS paired_left_instrument_models_sort,
+            reference_genome_assemblies_sort AS paired_left_reference_genome_assemblies_sort
+          }
+          CALL { WITH samp
+          WITH samp
           OPTIONAL MATCH (samp)<-[*]-(f:file)
           WITH DISTINCT samp.sample_id AS sample_id, f, "Not specified in data" AS nsd, "Not Applicable" AS na
           OPTIONAL MATCH (f)<-[:of_file]-(i:image)
@@ -1226,28 +1079,50 @@ indices:
             WITH collect(assay_type) AS sorted_imaging_assay_type
             RETURN sorted_imaging_assay_type, reduce(s = '', i IN sorted_imaging_assay_type | s + i + '') AS imaging_assay_type_sort
           }
-          RETURN DISTINCT 
-            sample_id,
-            sorted_organ_or_tissue AS organ_or_tissue,
-            sorted_image_modality AS image_modality,
-            sorted_imaging_assay_type AS imaging_assay_type,
-            sorted_tissue_fixative AS tissue_fixative,
-            image_modality_sort,
-            organ_or_tissue_sort,
-            tissue_fixative_sort,
-            imaging_assay_type_sort
+          RETURN DISTINCT sample_id AS paired_right_sample_id,
+            sorted_organ_or_tissue AS paired_right_organ_or_tissue,
+            sorted_image_modality AS paired_right_image_modality,
+            sorted_imaging_assay_type AS paired_right_imaging_assay_type,
+            sorted_tissue_fixative AS paired_right_tissue_fixative,
+            image_modality_sort AS paired_right_image_modality_sort,
+            organ_or_tissue_sort AS paired_right_organ_or_tissue_sort,
+            tissue_fixative_sort AS paired_right_tissue_fixative_sort,
+            imaging_assay_type_sort AS paired_right_imaging_assay_type_sort
+          }
+          WITH * WHERE paired_left_sample_id = paired_right_sample_id
+          RETURN paired_left_sample_id AS sample_id,
+            paired_left_library_strategies AS library_strategies,
+            paired_left_library_source_materials AS library_source_materials,
+            paired_left_library_source_molecules AS library_source_molecules,
+            paired_left_library_layouts AS library_layouts,
+            paired_left_library_selections AS library_selections,
+            paired_left_platforms AS platforms,
+            paired_left_instrument_models AS instrument_models,
+            paired_left_reference_genome_assemblies AS reference_genome_assemblies,
+            paired_left_library_strategies_sort AS library_strategies_sort,
+            paired_left_library_source_materials_sort AS library_source_materials_sort,
+            paired_left_library_source_molecules_sort AS library_source_molecules_sort,
+            paired_left_library_layouts_sort AS library_layouts_sort,
+            paired_left_library_selections_sort AS library_selections_sort,
+            paired_left_platforms_sort AS platforms_sort,
+            paired_left_instrument_models_sort AS instrument_models_sort,
+            paired_left_reference_genome_assemblies_sort AS reference_genome_assemblies_sort,
+            paired_right_organ_or_tissue AS organ_or_tissue,
+            paired_right_image_modality AS image_modality,
+            paired_right_imaging_assay_type AS imaging_assay_type,
+            paired_right_tissue_fixative AS tissue_fixative,
+            paired_right_image_modality_sort AS image_modality_sort,
+            paired_right_organ_or_tissue_sort AS organ_or_tissue_sort,
+            paired_right_tissue_fixative_sort AS tissue_fixative_sort,
+            paired_right_imaging_assay_type_sort AS imaging_assay_type_sort
+      - name: File Proteomic + caNanoLab Protocol
         page_size: 5000
-      # File Proteomic
-      - name: "File Proteomic"
-        # analytical_fractions
-        # instrument_makes
-        # aliquot_ids
-        # proteomic_instrument_models
-        # proteomic_design_descriptions
-        query: |
+        query: |-
           MATCH (samp:sample)
           WITH DISTINCT samp
           SKIP $skip LIMIT $limit
+          CALL { WITH samp
+          WITH samp
           OPTIONAL MATCH (samp)<-[*]-(f:file)
           WITH DISTINCT samp.sample_id AS sample_id, f, "Not specified in data" AS nsd, "Not Applicable" AS na
           OPTIONAL MATCH (f)<-[:of_file]-(pr:proteomic)
@@ -1257,24 +1132,15 @@ indices:
             COLLECT(DISTINCT CASE WHEN pr IS NULL THEN null ELSE COALESCE(pr.aliquot_id, nsd) END) AS aliquot_ids_raw,
             COLLECT(DISTINCT CASE WHEN pr IS NULL THEN null ELSE COALESCE(pr.proteomic_instrument_model, nsd) END) AS proteomic_instrument_models_raw,
             COLLECT(DISTINCT CASE WHEN pr IS NULL THEN null ELSE COALESCE(pr.proteomic_design_description, nsd) END) AS proteomic_design_descriptions_raw
-          RETURN DISTINCT 
-            sample_id,
-            CASE WHEN size(analytical_fractions_raw)=0 THEN [na] ELSE analytical_fractions_raw END AS analytical_fractions,
-            CASE WHEN size(instrument_makes_raw)=0 THEN [na] ELSE instrument_makes_raw END AS instrument_makes,
-            CASE WHEN size(aliquot_ids_raw)=0 THEN [na] ELSE aliquot_ids_raw END AS aliquot_ids,
-            CASE WHEN size(proteomic_instrument_models_raw)=0 THEN [na] ELSE proteomic_instrument_models_raw END AS proteomic_instrument_models,
-            CASE WHEN size(proteomic_design_descriptions_raw)=0 THEN [na] ELSE proteomic_design_descriptions_raw END AS proteomic_design_descriptions
-        page_size: 5000
-      # caNanoLab Protocol
-      - name: "caNanoLab Protocol"
-        # protocol_names
-        # protocol_types
-        # doi_urls
-        # dois
-        query: |
-          MATCH (samp:sample)
-          WITH DISTINCT samp
-          SKIP $skip LIMIT $limit
+          RETURN DISTINCT sample_id AS paired_left_sample_id,
+            CASE WHEN size(analytical_fractions_raw)=0 THEN [na] ELSE analytical_fractions_raw END AS paired_left_analytical_fractions,
+            CASE WHEN size(instrument_makes_raw)=0 THEN [na] ELSE instrument_makes_raw END AS paired_left_instrument_makes,
+            CASE WHEN size(aliquot_ids_raw)=0 THEN [na] ELSE aliquot_ids_raw END AS paired_left_aliquot_ids,
+            CASE WHEN size(proteomic_instrument_models_raw)=0 THEN [na] ELSE proteomic_instrument_models_raw END AS paired_left_proteomic_instrument_models,
+            CASE WHEN size(proteomic_design_descriptions_raw)=0 THEN [na] ELSE proteomic_design_descriptions_raw END AS paired_left_proteomic_design_descriptions
+          }
+          CALL { WITH samp
+          WITH samp
           WITH samp, "Not specified in data" AS nsd, "Not Applicable" AS na
           OPTIONAL MATCH (samp)<-[*]-(proto:Protocol)
           WITH samp, nsd, na,
@@ -1283,54 +1149,62 @@ indices:
             COLLECT(DISTINCT CASE WHEN proto IS NULL THEN null ELSE COALESCE(proto.protocol_type, nsd) END) AS protocol_types_raw,
             COLLECT(DISTINCT CASE WHEN proto IS NULL THEN null ELSE COALESCE(proto.doi_url, nsd) END) AS doi_urls_raw,
             COLLECT(DISTINCT CASE WHEN proto IS NULL THEN null ELSE COALESCE(proto.doi, nsd) END) AS dois_raw
-          RETURN DISTINCT
-            samp.sample_id AS sample_id,
-            CASE WHEN size(protocol_names_raw)=0 THEN [na] ELSE protocol_names_raw END AS protocol_names,
-            CASE WHEN size(protocol_pk_ids_raw)=0 THEN [na] ELSE protocol_pk_ids_raw END AS protocol_pk_ids,
-            CASE WHEN size(protocol_types_raw)=0 THEN [na] ELSE protocol_types_raw END AS protocol_types,
-            CASE WHEN size(doi_urls_raw)=0 THEN [na] ELSE doi_urls_raw END AS doi_urls,
-            CASE WHEN size(dois_raw)=0 THEN [na] ELSE dois_raw END AS dois
+          RETURN DISTINCT samp.sample_id AS paired_right_sample_id,
+            CASE WHEN size(protocol_names_raw)=0 THEN [na] ELSE protocol_names_raw END AS paired_right_protocol_names,
+            CASE WHEN size(protocol_pk_ids_raw)=0 THEN [na] ELSE protocol_pk_ids_raw END AS paired_right_protocol_pk_ids,
+            CASE WHEN size(protocol_types_raw)=0 THEN [na] ELSE protocol_types_raw END AS paired_right_protocol_types,
+            CASE WHEN size(doi_urls_raw)=0 THEN [na] ELSE doi_urls_raw END AS paired_right_doi_urls,
+            CASE WHEN size(dois_raw)=0 THEN [na] ELSE dois_raw END AS paired_right_dois
+          }
+          WITH * WHERE paired_left_sample_id = paired_right_sample_id
+          RETURN paired_left_sample_id AS sample_id,
+            paired_left_analytical_fractions AS analytical_fractions,
+            paired_left_instrument_makes AS instrument_makes,
+            paired_left_aliquot_ids AS aliquot_ids,
+            paired_left_proteomic_instrument_models AS proteomic_instrument_models,
+            paired_left_proteomic_design_descriptions AS proteomic_design_descriptions,
+            paired_right_protocol_names AS protocol_names,
+            paired_right_protocol_pk_ids AS protocol_pk_ids,
+            paired_right_protocol_types AS protocol_types,
+            paired_right_doi_urls AS doi_urls,
+            paired_right_dois AS dois
+      - name: caNanoLab Publication + caNanoLab Composition
         page_size: 5000
-      # caNanoLab Publication
-      - name: "caNanoLab Publication"
-        # publication_titles
-        # publication_statuses
-        # pub_ids
-        query: |
+        query: |-
           MATCH (samp:sample)
           WITH DISTINCT samp
           SKIP $skip LIMIT $limit
+          CALL { WITH samp
+          WITH samp
           WITH samp, "Not specified in data" AS nsd, "Not Applicable" AS na
           OPTIONAL MATCH (samp)<-[*]-(pub:Publication)
           WITH samp, nsd, na,
             COLLECT(DISTINCT CASE WHEN pub IS NULL THEN null ELSE COALESCE(pub.Publication_Title, nsd) END) AS publication_titles_raw,
             COLLECT(DISTINCT CASE WHEN pub IS NULL THEN null ELSE COALESCE(pub.Publication_Status, nsd) END) AS publication_statuses_raw,
             COLLECT(DISTINCT CASE WHEN pub IS NULL THEN null ELSE COALESCE(pub.DOI_or_Pub_ID, nsd) END) AS pub_ids_raw
-          RETURN DISTINCT
-            samp.sample_id AS sample_id,
-            CASE WHEN size(publication_titles_raw)=0 THEN [na] ELSE publication_titles_raw END AS publication_titles,
-            CASE WHEN size(publication_statuses_raw)=0 THEN [na] ELSE publication_statuses_raw END AS publication_statuses,
-            CASE WHEN size(pub_ids_raw)=0 THEN [na] ELSE pub_ids_raw END AS pub_ids
-        page_size: 5000
-      # caNanoLab Composition
-      - name: "caNanoLab Composition"
-        # nanomaterial_entities
-        # functionalizing_entities
-        query: |
-          MATCH (samp:sample)
-          WITH DISTINCT samp
-          SKIP $skip LIMIT $limit
+          RETURN DISTINCT samp.sample_id AS paired_left_sample_id,
+            CASE WHEN size(publication_titles_raw)=0 THEN [na] ELSE publication_titles_raw END AS paired_left_publication_titles,
+            CASE WHEN size(publication_statuses_raw)=0 THEN [na] ELSE publication_statuses_raw END AS paired_left_publication_statuses,
+            CASE WHEN size(pub_ids_raw)=0 THEN [na] ELSE pub_ids_raw END AS paired_left_pub_ids
+          }
+          CALL { WITH samp
+          WITH samp
           WITH samp, "Not specified in data" AS nsd, "Not Applicable" AS na
           OPTIONAL MATCH (samp)<-[*]-(comp:Composition)
           WITH samp, nsd, na,
             COLLECT(DISTINCT CASE WHEN comp IS NULL OR comp.Nanomaterial_Entity_Type = "[]" THEN null ELSE COALESCE(replace(replace(replace(comp.Nanomaterial_Entity_Type, '[', ''), ']', ''), '"', ''), nsd) END) AS nanomaterial_entities_raw,
             COLLECT(DISTINCT CASE WHEN comp IS NULL OR comp.Functionalizing_Entity_Type = "[]" THEN null ELSE COALESCE(replace(replace(replace(comp.Functionalizing_Entity_Type, '[', ''), ']', ''), '"', ''), nsd) END) AS functionalizing_entities_raw
-          RETURN DISTINCT
-            samp.sample_id AS sample_id,
-            CASE WHEN size(nanomaterial_entities_raw)=0 THEN [na] ELSE nanomaterial_entities_raw END AS nanomaterial_entities,
-            CASE WHEN size(functionalizing_entities_raw)=0 THEN [na] ELSE functionalizing_entities_raw END AS functionalizing_entities
-        page_size: 5000
-      # caNanoLab Characterization
+          RETURN DISTINCT samp.sample_id AS paired_right_sample_id,
+            CASE WHEN size(nanomaterial_entities_raw)=0 THEN [na] ELSE nanomaterial_entities_raw END AS paired_right_nanomaterial_entities,
+            CASE WHEN size(functionalizing_entities_raw)=0 THEN [na] ELSE functionalizing_entities_raw END AS paired_right_functionalizing_entities
+          }
+          WITH * WHERE paired_left_sample_id = paired_right_sample_id
+          RETURN paired_left_sample_id AS sample_id,
+            paired_left_publication_titles AS publication_titles,
+            paired_left_publication_statuses AS publication_statuses,
+            paired_left_pub_ids AS pub_ids,
+            paired_right_nanomaterial_entities AS nanomaterial_entities,
+            paired_right_functionalizing_entities AS functionalizing_entities
       - name: "caNanoLab Characterization"
         # characterization_types
         # characterization_names
@@ -1697,129 +1571,9 @@ indices:
             number_of_study_samples
         page_size: 1
       # Participants
-      - name: Participants
-        # sex
-        # sex_sort
-        # races
-        # races_sort
-        # subject_ids
-        # study_participant_ids
-        query: |
-          MATCH (f:file)
-          WITH DISTINCT f
-          SKIP $skip LIMIT $limit
-          OPTIONAL MATCH (f)-->(p:participant)
-          WITH f.file_id AS file_id, p, "Not specified in data" AS nsd, "Not Applicable" AS na
-          WITH file_id, nsd, na,
-            COLLECT(DISTINCT CASE WHEN p IS NULL THEN null ELSE COALESCE(p.sex, nsd) END) AS sex,
-            COLLECT(DISTINCT CASE WHEN p IS NULL THEN null ELSE COALESCE(replace(replace(replace(p.race, '[', ''), ']', ''), '"', ''), nsd) END) AS races,
-            COLLECT(DISTINCT CASE WHEN p IS NULL THEN null ELSE COALESCE(p.participant_id, nsd) END) AS participant_ids,
-            COLLECT(DISTINCT CASE WHEN p IS NULL THEN null ELSE COALESCE(p.study_participant_id, nsd) END) AS study_participant_ids
-          WITH file_id, nsd, na,
-            CASE WHEN size(sex) = 0 THEN [na] ELSE sex END AS sex,
-            CASE WHEN size(races) = 0 THEN [na] ELSE races END AS races,
-            participant_ids,
-            study_participant_ids
-          CALL {
-            WITH sex
-            UNWIND sex AS sex_value
-            WITH sex_value
-            ORDER BY sex_value
-            WITH collect(sex_value) AS sorted_sex
-            RETURN sorted_sex, reduce(s = '', i IN sorted_sex | s + i + '') AS sex_sort
-          }
-          CALL {
-            WITH races
-            UNWIND races AS race_value
-            WITH race_value
-            ORDER BY race_value
-            WITH collect(race_value) AS sorted_races
-            RETURN sorted_races, reduce(s = '', i IN sorted_races | s + i + '') AS races_sort
-          }
-          CALL {
-            WITH participant_ids
-            UNWIND participant_ids AS participant_id
-            WITH participant_id
-            ORDER BY participant_id
-            RETURN collect(participant_id) AS sorted_subject_ids
-          }
-          RETURN 
-            file_id,
-            sorted_sex AS sex,
-            sex_sort,
-            sorted_races AS races,
-            races_sort,
-            sorted_subject_ids AS subject_ids,
-            study_participant_ids
+      - name: Participants + Samples
         page_size: 5000
-      # Samples
-      - name: Samples
-        # is_tumor
-        # is_tumor_sort
-        # sample_types
-        # sample_types_sort
-        # analyte_type
-        # analyte_type_sort
-        # sample_id
-        query: |
-          MATCH (f:file)
-          WITH DISTINCT f
-          SKIP $skip LIMIT $limit
-          OPTIONAL MATCH (f)-->(samp:sample)
-          WITH DISTINCT f.file_id AS file_id, samp, "Not specified in data" AS nsd, "Not Applicable" AS na
-          WITH file_id, nsd, na,
-            COLLECT(DISTINCT CASE WHEN samp IS NULL THEN null ELSE COALESCE(samp.sample_tumor_status, nsd) END) AS sample_tumor_status,
-            COLLECT(DISTINCT samp.sample_type) AS raw_sample_types,
-            COLLECT(DISTINCT CASE WHEN samp IS NULL THEN null ELSE COALESCE(samp.sample_id, nsd) END) AS sample_id
-          CALL {
-            WITH raw_sample_types, nsd
-            UNWIND (CASE WHEN size(raw_sample_types) = 0 THEN [null] ELSE raw_sample_types END) AS raw_sample_type
-            WITH CASE WHEN raw_sample_type IS NULL THEN null ELSE COALESCE(TRIM(LAST(split(raw_sample_type, ':'))), nsd) END AS processed_sample_type
-            RETURN COLLECT(DISTINCT processed_sample_type) AS sample_type
-          }
-          WITH file_id, nsd, na, sample_tumor_status, sample_id, sample_type
-          WITH file_id, nsd, na, 
-            CASE WHEN size(sample_tumor_status) = 0 THEN [na] ELSE sample_tumor_status END AS is_tumor,
-            CASE WHEN size(sample_type) = 0 THEN [na] ELSE sample_type END AS sample_types,
-            CASE WHEN size(sample_id) = 0 THEN [na] ELSE sample_id END AS sample_id
-          CALL {
-            WITH is_tumor
-            UNWIND is_tumor AS tumor_status
-            WITH tumor_status
-            ORDER BY tumor_status
-            WITH collect(tumor_status) AS sorted_is_tumor
-            RETURN sorted_is_tumor, reduce(s = '', i IN sorted_is_tumor | s + i + '') AS is_tumor_sort
-          }
-          CALL {
-            WITH sample_types
-            UNWIND sample_types AS sample_type_value
-            WITH sample_type_value
-            ORDER BY sample_type_value
-            WITH collect(distinct sample_type_value) AS sorted_sample_types
-            RETURN sorted_sample_types, 
-                   sorted_sample_types AS sorted_analyte_type,
-                   reduce(s = '', i IN sorted_sample_types | s + i + '') AS sample_types_sort,
-                   reduce(s = '', i IN sorted_sample_types | s + i + '') AS analyte_type_sort
-          }
-          CALL {
-            WITH sample_id
-            UNWIND sample_id AS sample_id_value
-            WITH sample_id_value
-            ORDER BY sample_id_value
-            RETURN collect(sample_id_value) AS sorted_sample_id
-          }
-          RETURN 
-            file_id,
-            sorted_is_tumor AS is_tumor,
-            is_tumor_sort,
-            sorted_sample_types AS sample_types,
-            sample_types_sort,
-            sorted_analyte_type AS analyte_type,
-            analyte_type_sort,
-            sorted_sample_id AS sample_id,
-            sorted_sample_id AS sample_ids
-        page_size: 25000
-      # Diagnoses
+        query: "MATCH (f:file)\nWITH DISTINCT f\nSKIP $skip LIMIT $limit\nCALL { WITH f\nWITH f\nOPTIONAL MATCH (f)-->(p:participant)\nWITH f.file_id AS file_id, p, \"Not specified in data\" AS nsd, \"Not Applicable\" AS na\nWITH file_id, nsd, na,\n  COLLECT(DISTINCT CASE WHEN p IS NULL THEN null ELSE COALESCE(p.sex, nsd) END) AS sex,\n  COLLECT(DISTINCT CASE WHEN p IS NULL THEN null ELSE COALESCE(replace(replace(replace(p.race, '[', ''), ']', ''), '\"', ''), nsd) END) AS races,\n  COLLECT(DISTINCT CASE WHEN p IS NULL THEN null ELSE COALESCE(p.participant_id, nsd) END) AS participant_ids,\n  COLLECT(DISTINCT CASE WHEN p IS NULL THEN null ELSE COALESCE(p.study_participant_id, nsd) END) AS study_participant_ids\nWITH file_id, nsd, na,\n  CASE WHEN size(sex) = 0 THEN [na] ELSE sex END AS sex,\n  CASE WHEN size(races) = 0 THEN [na] ELSE races END AS races,\n  participant_ids,\n  study_participant_ids\nCALL {\n  WITH sex\n  UNWIND sex AS sex_value\n  WITH sex_value\n  ORDER BY sex_value\n  WITH collect(sex_value) AS sorted_sex\n  RETURN sorted_sex, reduce(s = '', i IN sorted_sex | s + i + '') AS sex_sort\n}\nCALL {\n  WITH races\n  UNWIND races AS race_value\n  WITH race_value\n  ORDER BY race_value\n  WITH collect(race_value) AS sorted_races\n  RETURN sorted_races, reduce(s = '', i IN sorted_races | s + i + '') AS races_sort\n}\nCALL {\n  WITH participant_ids\n  UNWIND participant_ids AS participant_id\n  WITH participant_id\n  ORDER BY participant_id\n  RETURN collect(participant_id) AS sorted_subject_ids\n}\nRETURN file_id AS paired_left_file_id,\n  sorted_sex AS paired_left_sex,\n  sex_sort AS paired_left_sex_sort,\n  sorted_races AS paired_left_races,\n  races_sort AS paired_left_races_sort,\n  sorted_subject_ids AS paired_left_subject_ids,\n  study_participant_ids AS paired_left_study_participant_ids\n}\nCALL { WITH f\nWITH f\nOPTIONAL MATCH (f)-->(samp:sample)\nWITH DISTINCT f.file_id AS file_id, samp, \"Not specified in data\" AS nsd, \"Not Applicable\" AS na\nWITH file_id, nsd, na,\n  COLLECT(DISTINCT CASE WHEN samp IS NULL THEN null ELSE COALESCE(samp.sample_tumor_status, nsd) END) AS sample_tumor_status,\n  COLLECT(DISTINCT samp.sample_type) AS raw_sample_types,\n  COLLECT(DISTINCT CASE WHEN samp IS NULL THEN null ELSE COALESCE(samp.sample_id, nsd) END) AS sample_id\nCALL {\n  WITH raw_sample_types, nsd\n  UNWIND (CASE WHEN size(raw_sample_types) = 0 THEN [null] ELSE raw_sample_types END) AS raw_sample_type\n  WITH CASE WHEN raw_sample_type IS NULL THEN null ELSE COALESCE(TRIM(LAST(split(raw_sample_type, ':'))), nsd) END AS processed_sample_type\n  RETURN COLLECT(DISTINCT processed_sample_type) AS sample_type\n}\nWITH file_id, nsd, na, sample_tumor_status, sample_id, sample_type\nWITH file_id, nsd, na, \n  CASE WHEN size(sample_tumor_status) = 0 THEN [na] ELSE sample_tumor_status END AS is_tumor,\n  CASE WHEN size(sample_type) = 0 THEN [na] ELSE sample_type END AS sample_types,\n  CASE WHEN size(sample_id) = 0 THEN [na] ELSE sample_id END AS sample_id\nCALL {\n  WITH is_tumor\n  UNWIND is_tumor AS tumor_status\n  WITH tumor_status\n  ORDER BY tumor_status\n  WITH collect(tumor_status) AS sorted_is_tumor\n  RETURN sorted_is_tumor, reduce(s = '', i IN sorted_is_tumor | s + i + '') AS is_tumor_sort\n}\nCALL {\n  WITH sample_types\n  UNWIND sample_types AS sample_type_value\n  WITH sample_type_value\n  ORDER BY sample_type_value\n  WITH collect(distinct sample_type_value) AS sorted_sample_types\n  RETURN sorted_sample_types, \n         sorted_sample_types AS sorted_analyte_type,\n         reduce(s = '', i IN sorted_sample_types | s + i + '') AS sample_types_sort,\n         reduce(s = '', i IN sorted_sample_types | s + i + '') AS analyte_type_sort\n}\nCALL {\n  WITH sample_id\n  UNWIND sample_id AS sample_id_value\n  WITH sample_id_value\n  ORDER BY sample_id_value\n  RETURN collect(sample_id_value) AS sorted_sample_id\n}\nRETURN file_id AS paired_right_file_id,\n  sorted_is_tumor AS paired_right_is_tumor,\n  is_tumor_sort AS paired_right_is_tumor_sort,\n  sorted_sample_types AS paired_right_sample_types,\n  sample_types_sort AS paired_right_sample_types_sort,\n  sorted_analyte_type AS paired_right_analyte_type,\n  analyte_type_sort AS paired_right_analyte_type_sort,\n  sorted_sample_id AS paired_right_sample_id,\n  sorted_sample_id AS paired_right_sample_ids\n}\nWITH * WHERE paired_left_file_id = paired_right_file_id\nRETURN paired_left_file_id AS file_id,\n  paired_left_sex AS sex,\n  paired_left_sex_sort AS sex_sort,\n  paired_left_races AS races,\n  paired_left_races_sort AS races_sort,\n  paired_left_subject_ids AS subject_ids,\n  paired_left_study_participant_ids AS study_participant_ids,\n  paired_right_is_tumor AS is_tumor,\n  paired_right_is_tumor_sort AS is_tumor_sort,\n  paired_right_sample_types AS sample_types,\n  paired_right_sample_types_sort AS sample_types_sort,\n  paired_right_analyte_type AS analyte_type,\n  paired_right_analyte_type_sort AS analyte_type_sort,\n  paired_right_sample_id AS sample_id,\n  paired_right_sample_ids AS sample_ids"
       - name: Diagnoses
         # primary_diagnoses
         # primary_diagnoses_sort
@@ -1986,16 +1740,14 @@ indices:
             sorted_reference_genome_assemblies AS reference_genome_assemblies
         page_size: 5000
       # Imaging
-      - name: Imaging
-        # image_modality
-        # organ_or_tissue
-        # tissue_fixative
-        # imaging_assay_type
-        # license
-        query: |
+      - name: Imaging + Proteomic
+        page_size: 5000
+        query: |-
           MATCH (f:file)
-          WITH DISTINCT f, "Not specified in data" AS nsd, "Not Applicable" AS na
+          WITH DISTINCT f
           SKIP $skip LIMIT $limit
+          CALL { WITH f
+          WITH f, "Not specified in data" AS nsd, "Not Applicable" AS na
           OPTIONAL MATCH (f)<-[:of_file]-(i:image)
           OPTIONAL MATCH (i)<-[:of_image]-(mm:MultiplexMicroscopy)
           WITH DISTINCT f.file_id AS file_id, nsd, na,
@@ -2042,27 +1794,19 @@ indices:
             WITH collect(assay_type) AS sorted_imaging_assay_type
             RETURN sorted_imaging_assay_type, reduce(s = '', i IN sorted_imaging_assay_type | s + i + '') AS imaging_assay_type_sort
           }
-          RETURN DISTINCT 
-            file_id,
-            sorted_organ_or_tissue AS organ_or_tissue,
-            organ_or_tissue_sort,
-            sorted_image_modality AS image_modality,
-            image_modality_sort,
-            sorted_imaging_assay_type AS imaging_assay_type,
-            imaging_assay_type_sort,
-            sorted_tissue_fixative AS tissue_fixative,
-            tissue_fixative_sort,
-            license
-        page_size: 5000
-      # Proteomic
-      - name: Proteomic
-        # analytical_fractions
-        # instrument_makes
-        # proteomic_design_descriptions
-        query: |
-          MATCH (f:file)
-          WITH DISTINCT f
-          SKIP $skip LIMIT $limit
+          RETURN DISTINCT file_id AS paired_left_file_id,
+            sorted_organ_or_tissue AS paired_left_organ_or_tissue,
+            organ_or_tissue_sort AS paired_left_organ_or_tissue_sort,
+            sorted_image_modality AS paired_left_image_modality,
+            image_modality_sort AS paired_left_image_modality_sort,
+            sorted_imaging_assay_type AS paired_left_imaging_assay_type,
+            imaging_assay_type_sort AS paired_left_imaging_assay_type_sort,
+            sorted_tissue_fixative AS paired_left_tissue_fixative,
+            tissue_fixative_sort AS paired_left_tissue_fixative_sort,
+            license AS paired_left_license
+          }
+          CALL { WITH f
+          WITH f
           OPTIONAL MATCH (f)<-[:of_file]-(pr:proteomic)
           WITH f.file_id AS file_id, pr, "Not specified in data" AS nsd, "Not Applicable" AS na
           WITH file_id, nsd, na,
@@ -2073,37 +1817,42 @@ indices:
             CASE WHEN size(analytical_fractions) = 0 THEN [na] ELSE analytical_fractions END AS analytical_fractions,
             CASE WHEN size(instrument_makes) = 0 THEN [na] ELSE instrument_makes END AS instrument_makes,
             CASE WHEN size(proteomic_design_descriptions) = 0 THEN [na] ELSE proteomic_design_descriptions END AS proteomic_design_descriptions
-          RETURN DISTINCT 
-            file_id,
-            analytical_fractions,
-            instrument_makes,
-            proteomic_design_descriptions
+          RETURN DISTINCT file_id AS paired_right_file_id,
+            analytical_fractions AS paired_right_analytical_fractions,
+            instrument_makes AS paired_right_instrument_makes,
+            proteomic_design_descriptions AS paired_right_proteomic_design_descriptions
+          }
+          WITH * WHERE paired_left_file_id = paired_right_file_id
+          RETURN paired_left_file_id AS file_id,
+            paired_left_organ_or_tissue AS organ_or_tissue,
+            paired_left_organ_or_tissue_sort AS organ_or_tissue_sort,
+            paired_left_image_modality AS image_modality,
+            paired_left_image_modality_sort AS image_modality_sort,
+            paired_left_imaging_assay_type AS imaging_assay_type,
+            paired_left_imaging_assay_type_sort AS imaging_assay_type_sort,
+            paired_left_tissue_fixative AS tissue_fixative,
+            paired_left_tissue_fixative_sort AS tissue_fixative_sort,
+            paired_left_license AS license,
+            paired_right_analytical_fractions AS analytical_fractions,
+            paired_right_instrument_makes AS instrument_makes,
+            paired_right_proteomic_design_descriptions AS proteomic_design_descriptions
+      - name: Associated Files + Supplementary File Names
         page_size: 5000
-      # Associated Files
-      - name: Associated Files
-        # associated_file
-        # associated_drs_uri
-        # associated_md5sum
-        query: |
+        query: |-
           MATCH (f:file)
           WITH DISTINCT f
           SKIP $skip LIMIT $limit
+          CALL { WITH f
+          WITH f
           OPTIONAL MATCH (f)-->(af:file)
           WITH f.file_id AS file_id, af, "Not specified in data" AS nsd, "Not Applicable" AS na
-          RETURN DISTINCT
-            file_id,
-            CASE WHEN af IS NULL THEN na ELSE COALESCE(af.file_name, nsd) END AS associated_file,
-            CASE WHEN af IS NULL THEN na WHEN af.file_id IS NOT NULL THEN 'drs://nci-crdc.datacommons.io/' + af.file_id ELSE nsd END AS associated_drs_uri,
-            CASE WHEN af IS NULL THEN na ELSE COALESCE(af.md5sum, nsd) END AS associated_md5sum
-        page_size: 5000
-      # Supplementary File Names
-      - name: Supplementary File Names
-        # supplementary_file_names
-        # supplementary_file_names_sort
-        query: |
-          MATCH (f:file)
-          WITH DISTINCT f
-          SKIP $skip LIMIT $limit
+          RETURN DISTINCT file_id AS paired_left_file_id,
+            CASE WHEN af IS NULL THEN na ELSE COALESCE(af.file_name, nsd) END AS paired_left_associated_file,
+            CASE WHEN af IS NULL THEN na WHEN af.file_id IS NOT NULL THEN 'drs://nci-crdc.datacommons.io/' + af.file_id ELSE nsd END AS paired_left_associated_drs_uri,
+            CASE WHEN af IS NULL THEN na ELSE COALESCE(af.md5sum, nsd) END AS paired_left_associated_md5sum
+          }
+          CALL { WITH f
+          WITH f
           OPTIONAL MATCH (f)-[:of_file]->(sf:file)
           WHERE sf.is_supplementary_file = true
           WITH f.file_id AS file_id, COLLECT(DISTINCT sf.file_name) AS supplementary_file_names, "Not specified in data" AS nsd, "Not Applicable" AS na
@@ -2117,22 +1866,25 @@ indices:
             WITH collect(file_name) AS sorted_supplementary_file_names
             RETURN sorted_supplementary_file_names, reduce(s = '', i IN sorted_supplementary_file_names | s + i + '') AS supplementary_file_names_sort
           }
-          RETURN DISTINCT
-            file_id,
-            sorted_supplementary_file_names AS supplementary_file_names,
-            supplementary_file_names_sort
+          RETURN DISTINCT file_id AS paired_right_file_id,
+            sorted_supplementary_file_names AS paired_right_supplementary_file_names,
+            supplementary_file_names_sort AS paired_right_supplementary_file_names_sort
+          }
+          WITH * WHERE paired_left_file_id = paired_right_file_id
+          RETURN paired_left_file_id AS file_id,
+            paired_left_associated_file AS associated_file,
+            paired_left_associated_drs_uri AS associated_drs_uri,
+            paired_left_associated_md5sum AS associated_md5sum,
+            paired_right_supplementary_file_names AS supplementary_file_names,
+            paired_right_supplementary_file_names_sort AS supplementary_file_names_sort
+      - name: caNanoLab Protocol + caNanoLab Publication
         page_size: 5000
-      # caNanoLab Protocol
-      - name: "caNanoLab Protocol"
-        # protocol_names
-        # protocol_types
-        # doi_urls
-        # dois
-        # protocol_pk_ids
-        query: |
+        query: |-
           MATCH (f:file)
           WITH DISTINCT f
           SKIP $skip LIMIT $limit
+          CALL { WITH f
+          WITH f
           WITH f, "Not specified in data" AS nsd, "Not Applicable" AS na
           OPTIONAL MATCH (f)<-[*]-(proto:Protocol)
           WITH f, nsd, na,
@@ -2141,71 +1893,70 @@ indices:
             COLLECT(DISTINCT CASE WHEN proto IS NULL THEN null ELSE COALESCE(proto.doi_url, nsd) END) AS doi_urls_raw,
             COLLECT(DISTINCT CASE WHEN proto IS NULL THEN null ELSE COALESCE(proto.doi, nsd) END) AS dois_raw,
             COLLECT(DISTINCT CASE WHEN proto IS NULL THEN null ELSE COALESCE(proto.protocol_pk_id, nsd) END) AS protocol_pk_ids_raw
-          RETURN DISTINCT
-            f.file_id AS file_id,
-            CASE WHEN size(protocol_names_raw)=0 THEN [na] ELSE protocol_names_raw END AS protocol_names,
-            CASE WHEN size(protocol_types_raw)=0 THEN [na] ELSE protocol_types_raw END AS protocol_types,
-            CASE WHEN size(doi_urls_raw)=0 THEN [na] ELSE doi_urls_raw END AS doi_urls,
-            CASE WHEN size(dois_raw)=0 THEN [na] ELSE dois_raw END AS dois,
-            CASE WHEN size(protocol_pk_ids_raw)=0 THEN [na] ELSE protocol_pk_ids_raw END AS protocol_pk_ids
-        page_size: 5000
-      # caNanoLab Publication
-      - name: "caNanoLab Publication"
-        # publication_titles
-        # publication_statuses
-        # pub_ids
-        query: |
-          MATCH (f:file)
-          WITH DISTINCT f
-          SKIP $skip LIMIT $limit
+          RETURN DISTINCT f.file_id AS paired_left_file_id,
+            CASE WHEN size(protocol_names_raw)=0 THEN [na] ELSE protocol_names_raw END AS paired_left_protocol_names,
+            CASE WHEN size(protocol_types_raw)=0 THEN [na] ELSE protocol_types_raw END AS paired_left_protocol_types,
+            CASE WHEN size(doi_urls_raw)=0 THEN [na] ELSE doi_urls_raw END AS paired_left_doi_urls,
+            CASE WHEN size(dois_raw)=0 THEN [na] ELSE dois_raw END AS paired_left_dois,
+            CASE WHEN size(protocol_pk_ids_raw)=0 THEN [na] ELSE protocol_pk_ids_raw END AS paired_left_protocol_pk_ids
+          }
+          CALL { WITH f
+          WITH f
           WITH f, "Not specified in data" AS nsd, "Not Applicable" AS na
           OPTIONAL MATCH (f)-->(samp:sample)<-[*]-(pub:Publication)
           WITH f, nsd, na,
             COLLECT(DISTINCT CASE WHEN pub IS NULL THEN null ELSE COALESCE(pub.Publication_Title, nsd) END) AS publication_titles_raw,
             COLLECT(DISTINCT CASE WHEN pub IS NULL THEN null ELSE COALESCE(pub.Publication_Status, nsd) END) AS publication_statuses_raw,
             COLLECT(DISTINCT CASE WHEN pub IS NULL THEN null ELSE COALESCE(pub.DOI_or_Pub_ID, nsd) END) AS pub_ids_raw
-          RETURN DISTINCT
-            f.file_id AS file_id,
-            CASE WHEN size(publication_titles_raw)=0 THEN [na] ELSE publication_titles_raw END AS publication_titles,
-            CASE WHEN size(publication_statuses_raw)=0 THEN [na] ELSE publication_statuses_raw END AS publication_statuses,
-            CASE WHEN size(pub_ids_raw)=0 THEN [na] ELSE pub_ids_raw END AS pub_ids
+          RETURN DISTINCT f.file_id AS paired_right_file_id,
+            CASE WHEN size(publication_titles_raw)=0 THEN [na] ELSE publication_titles_raw END AS paired_right_publication_titles,
+            CASE WHEN size(publication_statuses_raw)=0 THEN [na] ELSE publication_statuses_raw END AS paired_right_publication_statuses,
+            CASE WHEN size(pub_ids_raw)=0 THEN [na] ELSE pub_ids_raw END AS paired_right_pub_ids
+          }
+          WITH * WHERE paired_left_file_id = paired_right_file_id
+          RETURN paired_left_file_id AS file_id,
+            paired_left_protocol_names AS protocol_names,
+            paired_left_protocol_types AS protocol_types,
+            paired_left_doi_urls AS doi_urls,
+            paired_left_dois AS dois,
+            paired_left_protocol_pk_ids AS protocol_pk_ids,
+            paired_right_publication_titles AS publication_titles,
+            paired_right_publication_statuses AS publication_statuses,
+            paired_right_pub_ids AS pub_ids
+      - name: caNanoLab Composition + caNanoLab Characterization
         page_size: 5000
-      # caNanoLab Composition
-      - name: "caNanoLab Composition"
-        # nanomaterial_entities
-        # functionalizing_entities
-        query: |
+        query: |-
           MATCH (f:file)
           WITH DISTINCT f
           SKIP $skip LIMIT $limit
+          CALL { WITH f
+          WITH f
           WITH f, "Not specified in data" AS nsd, "Not Applicable" AS na
           OPTIONAL MATCH (f)-->(samp:sample)<-[*]-(comp:Composition)
           WITH f, nsd, na,
             COLLECT(DISTINCT CASE WHEN comp IS NULL OR comp.Nanomaterial_Entity_Type = "[]" THEN null ELSE COALESCE(replace(replace(replace(comp.Nanomaterial_Entity_Type, '[', ''), ']', ''), '"', ''), nsd) END) AS nanomaterial_entities_raw,
             COLLECT(DISTINCT CASE WHEN comp IS NULL OR comp.Functionalizing_Entity_Type = "[]" THEN null ELSE COALESCE(replace(replace(replace(comp.Functionalizing_Entity_Type, '[', ''), ']', ''), '"', ''), nsd) END) AS functionalizing_entities_raw
-          RETURN DISTINCT
-            f.file_id AS file_id,
-            CASE WHEN size(nanomaterial_entities_raw)=0 THEN [na] ELSE nanomaterial_entities_raw END AS nanomaterial_entities,
-            CASE WHEN size(functionalizing_entities_raw)=0 THEN [na] ELSE functionalizing_entities_raw END AS functionalizing_entities
-        page_size: 5000
-      # caNanoLab Characterization
-      - name: "caNanoLab Characterization"
-        # characterization_types
-        # characterization_names
-        query: |
-          MATCH (f:file)
-          WITH DISTINCT f
-          SKIP $skip LIMIT $limit
+          RETURN DISTINCT f.file_id AS paired_left_file_id,
+            CASE WHEN size(nanomaterial_entities_raw)=0 THEN [na] ELSE nanomaterial_entities_raw END AS paired_left_nanomaterial_entities,
+            CASE WHEN size(functionalizing_entities_raw)=0 THEN [na] ELSE functionalizing_entities_raw END AS paired_left_functionalizing_entities
+          }
+          CALL { WITH f
+          WITH f
           WITH f, "Not specified in data" AS nsd, "Not Applicable" AS na
           OPTIONAL MATCH (f)-->(samp:sample)<-[*]-(char:Characterization)
           WITH f, nsd, na,
             COLLECT(DISTINCT CASE WHEN char IS NULL OR char.Characterization_Type = "[]" THEN null ELSE COALESCE(replace(replace(replace(char.Characterization_Type, '[', ''), ']', ''), '"', ''), nsd) END) AS characterization_types_raw,
             COLLECT(DISTINCT CASE WHEN char IS NULL OR char.Characterization_Name = "[]" THEN null ELSE COALESCE(replace(replace(replace(char.Characterization_Name, '[', ''), ']', ''), '"', ''), nsd) END) AS characterization_names_raw
-          RETURN DISTINCT
-            f.file_id AS file_id,
-            CASE WHEN size(characterization_types_raw)=0 THEN [na] ELSE characterization_types_raw END AS characterization_types,
-            CASE WHEN size(characterization_names_raw)=0 THEN [na] ELSE characterization_names_raw END AS characterization_names
-        page_size: 5000
+          RETURN DISTINCT f.file_id AS paired_right_file_id,
+            CASE WHEN size(characterization_types_raw)=0 THEN [na] ELSE characterization_types_raw END AS paired_right_characterization_types,
+            CASE WHEN size(characterization_names_raw)=0 THEN [na] ELSE characterization_names_raw END AS paired_right_characterization_names
+          }
+          WITH * WHERE paired_left_file_id = paired_right_file_id
+          RETURN paired_left_file_id AS file_id,
+            paired_left_nanomaterial_entities AS nanomaterial_entities,
+            paired_left_functionalizing_entities AS functionalizing_entities,
+            paired_right_characterization_types AS characterization_types,
+            paired_right_characterization_names AS characterization_names
   - index_name: "dashboard_file_experimental_strategy"
     id_field: "file_id_experimental_strategy"
     mapping:
@@ -2362,13 +2113,14 @@ indices:
             number_of_study_samples
         page_size: 1
       # Participants
-      - name: Participants
-        # sex
-        # subject_ids
-        query: |
+      - name: Participants + Samples
+        page_size: 5000
+        query: |-
           MATCH (f:file)
           WITH DISTINCT f
           SKIP $skip LIMIT $limit
+          CALL { WITH f
+          WITH f
           WITH f, "Not specified in data" AS nsd, "Not Applicable" AS na,
             split(replace(replace(replace(f.experimental_strategy_and_data_subtypes, '[', ''), ']', ''), '"', ''), ", ") AS experimental_strategies
           WITH f, nsd, na,
@@ -2383,21 +2135,12 @@ indices:
           WITH f, experimental_strategy, nsd, na,
             CASE WHEN size(sex) = 0 THEN [na] ELSE sex END AS sex,
             CASE WHEN size(participant_ids) = 0 THEN [na] ELSE participant_ids END AS subject_ids
-          RETURN 
-            f.file_id + "_" + COALESCE(experimental_strategy, nsd) AS file_id_experimental_strategy,
-            sex,
-            subject_ids
-        page_size: 5000
-      # Samples
-      - name: Samples
-        # is_tumor
-        # sample_types
-        # analyte_type
-        # sample_id
-        query: |
-          MATCH (f:file)
-          WITH DISTINCT f
-          SKIP $skip LIMIT $limit
+          RETURN f.file_id + "_" + COALESCE(experimental_strategy, nsd) AS paired_left_file_id_experimental_strategy,
+            sex AS paired_left_sex,
+            subject_ids AS paired_left_subject_ids
+          }
+          CALL { WITH f
+          WITH f
           WITH f, "Not specified in data" AS nsd, "Not Applicable" AS na,
             split(replace(replace(replace(f.experimental_strategy_and_data_subtypes, '[', ''), ']', ''), '"', ''), ", ") AS experimental_strategies
           WITH f, nsd, na,
@@ -2412,105 +2155,33 @@ indices:
             CASE WHEN size(sample_tumor_status) = 0 THEN [na] ELSE sample_tumor_status END AS is_tumor,
             CASE WHEN size(sample_type) = 0 THEN [na] ELSE sample_type END AS sample_types,
             CASE WHEN size(sample_id) = 0 THEN [na] ELSE sample_id END AS sample_id
-          RETURN 
-            f.file_id + "_" + COALESCE(experimental_strategy, nsd) AS file_id_experimental_strategy,
-            is_tumor,
-            sample_types,
-            sample_types AS analyte_type,
-            sample_id,
-            sample_id AS sample_ids
-        page_size: 25000
-      # Diagnoses
-      - name: Diagnoses
-        # primary_diagnoses
-        # site
-        query: |
-          MATCH (f:file)
-          WITH DISTINCT f
-          SKIP $skip LIMIT $limit
-          WITH f, "Not specified in data" AS nsd, "Not Applicable" AS na,
-            split(replace(replace(replace(f.experimental_strategy_and_data_subtypes, '[', ''), ']', ''), '"', ''), ", ") AS experimental_strategies
-          WITH f, nsd, na,
-            CASE WHEN experimental_strategies IS NULL OR size(experimental_strategies)=0 THEN [nsd] ELSE experimental_strategies END AS experimental_strategies
-          UNWIND experimental_strategies AS experimental_strategy
-          OPTIONAL MATCH (f)-->(p:participant)<--(diag1:diagnosis)
-          OPTIONAL MATCH (diag2:diagnosis)-->(samp:sample)<--(f)
-          WITH f, [diag1, diag2] AS diagList, nsd, na, experimental_strategy
-          UNWIND diagList AS diag
-          WITH DISTINCT diag as diag, f, nsd, na, experimental_strategy
-          WITH f, experimental_strategy, nsd, na,
-            COLLECT(DISTINCT CASE WHEN diag IS NULL THEN null ELSE COALESCE(TRIM(LAST(split(diag.primary_diagnosis, ':'))), nsd) END) AS primary_diagnoses,
-            COLLECT(DISTINCT CASE WHEN diag IS NULL THEN null ELSE COALESCE(diag.primary_site, nsd) END) AS site
-          WITH f, experimental_strategy, nsd, na, 
-            CASE WHEN primary_diagnoses IS NULL OR size(primary_diagnoses)=0 THEN [na] ELSE primary_diagnoses END AS primary_diagnoses,
-            CASE WHEN site IS NULL OR size(site)=0 THEN [na] ELSE site END AS site
-          RETURN DISTINCT
-            f.file_id + "_" + COALESCE(experimental_strategy, nsd) AS file_id_experimental_strategy,
-            primary_diagnoses,
-            site
+          RETURN f.file_id + "_" + COALESCE(experimental_strategy, nsd) AS paired_right_file_id_experimental_strategy,
+            is_tumor AS paired_right_is_tumor,
+            sample_types AS paired_right_sample_types,
+            sample_types AS paired_right_analyte_type,
+            sample_id AS paired_right_sample_id,
+            sample_id AS paired_right_sample_ids
+          }
+          WITH * WHERE paired_left_file_id_experimental_strategy = paired_right_file_id_experimental_strategy
+          RETURN paired_left_file_id_experimental_strategy AS file_id_experimental_strategy,
+            paired_left_sex AS sex,
+            paired_left_subject_ids AS subject_ids,
+            paired_right_is_tumor AS is_tumor,
+            paired_right_sample_types AS sample_types,
+            paired_right_analyte_type AS analyte_type,
+            paired_right_sample_id AS sample_id,
+            paired_right_sample_ids AS sample_ids
+      - name: Diagnoses + Genomic Info
         page_size: 5000
-      # Genomic Info
-      - name: Genomic Info
-        # library_strategies
-        # library_source_materials
-        # library_source_molecules
-        # library_layouts
-        # library_selections
-        # platforms
-        # instrument_models
-        # reference_genome_assemblies
-        query: |
-          MATCH (f:file)
-          WITH DISTINCT f
-          SKIP $skip LIMIT $limit
-          WITH f, "Not specified in data" AS nsd, "Not Applicable" AS na,
-            split(replace(replace(replace(f.experimental_strategy_and_data_subtypes, '[', ''), ']', ''), '"', ''), ", ") AS experimental_strategies
-          WITH f, nsd, na,
-            CASE WHEN experimental_strategies IS NULL OR size(experimental_strategies)=0 THEN [nsd] ELSE experimental_strategies END AS experimental_strategies
-          UNWIND experimental_strategies AS experimental_strategy
-          OPTIONAL MATCH (f)<-[:of_file]-(g:genomic_info)
-          WITH f, experimental_strategy, g, nsd, na
-          WITH f, experimental_strategy, nsd, na,
-            COLLECT(DISTINCT CASE WHEN g IS NULL THEN null ELSE COALESCE(g.library_strategy, nsd) END) AS library_strategies,
-            COLLECT(DISTINCT CASE WHEN g IS NULL THEN null ELSE COALESCE(g.library_source_material, nsd) END) AS library_source_materials,
-            COLLECT(DISTINCT CASE WHEN g IS NULL THEN null ELSE COALESCE(g.library_source_molecule, nsd) END) AS library_source_molecules,
-            COLLECT(DISTINCT CASE WHEN g IS NULL THEN null ELSE COALESCE(g.library_layout, nsd) END) AS library_layouts,
-            COLLECT(DISTINCT CASE WHEN g IS NULL THEN null ELSE COALESCE(g.library_selection, nsd) END) AS library_selections,
-            COLLECT(DISTINCT CASE WHEN g IS NULL THEN null ELSE COALESCE(g.platform, nsd) END) AS platforms,
-            COLLECT(DISTINCT CASE WHEN g IS NULL THEN null ELSE COALESCE(g.instrument_model, nsd) END) AS instrument_models,
-            COLLECT(DISTINCT CASE WHEN g IS NULL THEN null ELSE COALESCE(g.reference_genome_assembly, nsd) END) AS reference_genome_assemblies
-          WITH f, experimental_strategy, nsd, na, library_strategies, library_source_materials, library_source_molecules,
-            library_layouts, library_selections, platforms, instrument_models, reference_genome_assemblies
-          WITH f, experimental_strategy, nsd, na,
-            CASE WHEN size(library_strategies) = 0 THEN [na] ELSE library_strategies END AS library_strategies,
-            CASE WHEN size(library_source_materials) = 0 THEN [na] ELSE library_source_materials END AS library_source_materials,
-            CASE WHEN size(library_source_molecules) = 0 THEN [na] ELSE library_source_molecules END AS library_source_molecules,
-            CASE WHEN size(library_layouts) = 0 THEN [na] ELSE library_layouts END AS library_layouts,
-            CASE WHEN size(library_selections) = 0 THEN [na] ELSE library_selections END AS library_selections,
-            CASE WHEN size(platforms) = 0 THEN [na] ELSE platforms END AS platforms,
-            CASE WHEN size(instrument_models) = 0 THEN [na] ELSE instrument_models END AS instrument_models,
-            CASE WHEN size(reference_genome_assemblies) = 0 THEN [na] ELSE reference_genome_assemblies END AS reference_genome_assemblies
-          RETURN 
-            f.file_id + "_" + COALESCE(experimental_strategy, nsd) AS file_id_experimental_strategy,
-            library_strategies,
-            library_source_materials,
-            library_source_molecules,
-            library_layouts,
-            library_selections,
-            platforms,
-            instrument_models,
-            reference_genome_assemblies
+        query: "MATCH (f:file)\nWITH DISTINCT f\nSKIP $skip LIMIT $limit\nCALL { WITH f\nWITH f\nWITH f, \"Not specified in data\" AS nsd, \"Not Applicable\" AS na,\n  split(replace(replace(replace(f.experimental_strategy_and_data_subtypes, '[', ''), ']', ''), '\"', ''), \", \") AS experimental_strategies\nWITH f, nsd, na,\n  CASE WHEN experimental_strategies IS NULL OR size(experimental_strategies)=0 THEN [nsd] ELSE experimental_strategies END AS experimental_strategies\nUNWIND experimental_strategies AS experimental_strategy\nOPTIONAL MATCH (f)-->(p:participant)<--(diag1:diagnosis)\nOPTIONAL MATCH (diag2:diagnosis)-->(samp:sample)<--(f)\nWITH f, [diag1, diag2] AS diagList, nsd, na, experimental_strategy\nUNWIND diagList AS diag\nWITH DISTINCT diag as diag, f, nsd, na, experimental_strategy\nWITH f, experimental_strategy, nsd, na,\n  COLLECT(DISTINCT CASE WHEN diag IS NULL THEN null ELSE COALESCE(TRIM(LAST(split(diag.primary_diagnosis, ':'))), nsd) END) AS primary_diagnoses,\n  COLLECT(DISTINCT CASE WHEN diag IS NULL THEN null ELSE COALESCE(diag.primary_site, nsd) END) AS site\nWITH f, experimental_strategy, nsd, na, \n  CASE WHEN primary_diagnoses IS NULL OR size(primary_diagnoses)=0 THEN [na] ELSE primary_diagnoses END AS primary_diagnoses,\n  CASE WHEN site IS NULL OR size(site)=0 THEN [na] ELSE site END AS site\nRETURN DISTINCT f.file_id + \"_\" + COALESCE(experimental_strategy, nsd) AS paired_left_file_id_experimental_strategy,\n  primary_diagnoses AS paired_left_primary_diagnoses,\n  site AS paired_left_site\n}\nCALL { WITH f\nWITH f\nWITH f, \"Not specified in data\" AS nsd, \"Not Applicable\" AS na,\n  split(replace(replace(replace(f.experimental_strategy_and_data_subtypes, '[', ''), ']', ''), '\"', ''), \", \") AS experimental_strategies\nWITH f, nsd, na,\n  CASE WHEN experimental_strategies IS NULL OR size(experimental_strategies)=0 THEN [nsd] ELSE experimental_strategies END AS experimental_strategies\nUNWIND experimental_strategies AS experimental_strategy\nOPTIONAL MATCH (f)<-[:of_file]-(g:genomic_info)\nWITH f, experimental_strategy, g, nsd, na\nWITH f, experimental_strategy, nsd, na,\n  COLLECT(DISTINCT CASE WHEN g IS NULL THEN null ELSE COALESCE(g.library_strategy, nsd) END) AS library_strategies,\n  COLLECT(DISTINCT CASE WHEN g IS NULL THEN null ELSE COALESCE(g.library_source_material, nsd) END) AS library_source_materials,\n  COLLECT(DISTINCT CASE WHEN g IS NULL THEN null ELSE COALESCE(g.library_source_molecule, nsd) END) AS library_source_molecules,\n  COLLECT(DISTINCT CASE WHEN g IS NULL THEN null ELSE COALESCE(g.library_layout, nsd) END) AS library_layouts,\n  COLLECT(DISTINCT CASE WHEN g IS NULL THEN null ELSE COALESCE(g.library_selection, nsd) END) AS library_selections,\n  COLLECT(DISTINCT CASE WHEN g IS NULL THEN null ELSE COALESCE(g.platform, nsd) END) AS platforms,\n  COLLECT(DISTINCT CASE WHEN g IS NULL THEN null ELSE COALESCE(g.instrument_model, nsd) END) AS instrument_models,\n  COLLECT(DISTINCT CASE WHEN g IS NULL THEN null ELSE COALESCE(g.reference_genome_assembly, nsd) END) AS reference_genome_assemblies\nWITH f, experimental_strategy, nsd, na, library_strategies, library_source_materials, library_source_molecules,\n  library_layouts, library_selections, platforms, instrument_models, reference_genome_assemblies\nWITH f, experimental_strategy, nsd, na,\n  CASE WHEN size(library_strategies) = 0 THEN [na] ELSE library_strategies END AS library_strategies,\n  CASE WHEN size(library_source_materials) = 0 THEN [na] ELSE library_source_materials END AS library_source_materials,\n  CASE WHEN size(library_source_molecules) = 0 THEN [na] ELSE library_source_molecules END AS library_source_molecules,\n  CASE WHEN size(library_layouts) = 0 THEN [na] ELSE library_layouts END AS library_layouts,\n  CASE WHEN size(library_selections) = 0 THEN [na] ELSE library_selections END AS library_selections,\n  CASE WHEN size(platforms) = 0 THEN [na] ELSE platforms END AS platforms,\n  CASE WHEN size(instrument_models) = 0 THEN [na] ELSE instrument_models END AS instrument_models,\n  CASE WHEN size(reference_genome_assemblies) = 0 THEN [na] ELSE reference_genome_assemblies END AS reference_genome_assemblies\nRETURN f.file_id + \"_\" + COALESCE(experimental_strategy, nsd) AS paired_right_file_id_experimental_strategy,\n  library_strategies AS paired_right_library_strategies,\n  library_source_materials AS paired_right_library_source_materials,\n  library_source_molecules AS paired_right_library_source_molecules,\n  library_layouts AS paired_right_library_layouts,\n  library_selections AS paired_right_library_selections,\n  platforms AS paired_right_platforms,\n  instrument_models AS paired_right_instrument_models,\n  reference_genome_assemblies AS paired_right_reference_genome_assemblies\n}\nWITH * WHERE paired_left_file_id_experimental_strategy = paired_right_file_id_experimental_strategy\nRETURN paired_left_file_id_experimental_strategy AS file_id_experimental_strategy,\n  paired_left_primary_diagnoses AS primary_diagnoses,\n  paired_left_site AS site,\n  paired_right_library_strategies AS library_strategies,\n  paired_right_library_source_materials AS library_source_materials,\n  paired_right_library_source_molecules AS library_source_molecules,\n  paired_right_library_layouts AS library_layouts,\n  paired_right_library_selections AS library_selections,\n  paired_right_platforms AS platforms,\n  paired_right_instrument_models AS instrument_models,\n  paired_right_reference_genome_assemblies AS reference_genome_assemblies"
+      - name: Imaging + Proteomic
         page_size: 5000
-      # Imaging
-      - name: Imaging
-        # image_modality
-        # organ_or_tissue
-        # tissue_fixative
-        # imaging_assay_type
-        query: |
+        query: |-
           MATCH (f:file)
           WITH DISTINCT f
           SKIP $skip LIMIT $limit
+          CALL { WITH f
+          WITH f
           WITH f, "Not specified in data" AS nsd, "Not Applicable" AS na,
             split(replace(replace(replace(f.experimental_strategy_and_data_subtypes, '[', ''), ']', ''), '"', ''), ", ") AS experimental_strategies
           WITH f, nsd, na,
@@ -2528,22 +2199,14 @@ indices:
             CASE WHEN size(organ_or_tissue) = 0 THEN [na] ELSE organ_or_tissue END AS organ_or_tissue,
             CASE WHEN size(imaging_assay_type) = 0 THEN [na] ELSE imaging_assay_type END AS imaging_assay_type,
             CASE WHEN size(tissue_fixative) = 0 THEN [na] ELSE tissue_fixative END AS tissue_fixative
-          RETURN DISTINCT 
-            f.file_id + "_" + COALESCE(experimental_strategy, nsd) AS file_id_experimental_strategy,
-            image_modality,
-            organ_or_tissue,
-            imaging_assay_type,
-            tissue_fixative 
-        page_size: 5000
-      # Proteomic
-      - name: Proteomic
-        # analytical_fractions
-        # instrument_makes
-        # proteomic_design_descriptions
-        query: |
-          MATCH (f:file)
-          WITH DISTINCT f
-          SKIP $skip LIMIT $limit
+          RETURN DISTINCT f.file_id + "_" + COALESCE(experimental_strategy, nsd) AS paired_left_file_id_experimental_strategy,
+            image_modality AS paired_left_image_modality,
+            organ_or_tissue AS paired_left_organ_or_tissue,
+            imaging_assay_type AS paired_left_imaging_assay_type,
+            tissue_fixative AS paired_left_tissue_fixative
+          }
+          CALL { WITH f
+          WITH f
           WITH f, "Not specified in data" AS nsd, "Not Applicable" AS na,
             split(replace(replace(replace(f.experimental_strategy_and_data_subtypes, '[', ''), ']', ''), '"', ''), ", ") AS experimental_strategies
           WITH f, nsd, na,
@@ -2560,13 +2223,20 @@ indices:
             CASE WHEN size(analytical_fractions) = 0 THEN [na] ELSE analytical_fractions END AS analytical_fractions,
             CASE WHEN size(instrument_makes) = 0 THEN [na] ELSE instrument_makes END AS instrument_makes,
             CASE WHEN size(proteomic_design_descriptions) = 0 THEN [na] ELSE proteomic_design_descriptions END AS proteomic_design_descriptions
-          RETURN DISTINCT 
-            f.file_id + "_" + COALESCE(experimental_strategy, nsd) AS file_id_experimental_strategy,
-            analytical_fractions,
-            instrument_makes,
-            proteomic_design_descriptions
-        page_size: 5000
-      # caNanoLab Protocol
+          RETURN DISTINCT f.file_id + "_" + COALESCE(experimental_strategy, nsd) AS paired_right_file_id_experimental_strategy,
+            analytical_fractions AS paired_right_analytical_fractions,
+            instrument_makes AS paired_right_instrument_makes,
+            proteomic_design_descriptions AS paired_right_proteomic_design_descriptions
+          }
+          WITH * WHERE paired_left_file_id_experimental_strategy = paired_right_file_id_experimental_strategy
+          RETURN paired_left_file_id_experimental_strategy AS file_id_experimental_strategy,
+            paired_left_image_modality AS image_modality,
+            paired_left_organ_or_tissue AS organ_or_tissue,
+            paired_left_imaging_assay_type AS imaging_assay_type,
+            paired_left_tissue_fixative AS tissue_fixative,
+            paired_right_analytical_fractions AS analytical_fractions,
+            paired_right_instrument_makes AS instrument_makes,
+            paired_right_proteomic_design_descriptions AS proteomic_design_descriptions
       - name: "caNanoLab Protocol"
         # protocol_names
         # protocol_types
@@ -2806,14 +2476,14 @@ indices:
             number_of_study_samples
         page_size: 5000
       # Files
-      - name: Files
-        # experimental_strategies
-        # file_types
-        # files_is_supplementary_file_filter
-        query: |
+      - name: Files + Participants
+        page_size: 5000
+        query: |-
           MATCH (f:file)
           WITH DISTINCT f
           SKIP $skip LIMIT $limit
+          CALL { WITH f
+          WITH f
           OPTIONAL MATCH (f)-[:of_study]->(s:study)
           WITH DISTINCT s, COLLECT(DISTINCT f) AS fs, "Not specified in data" AS nsd, "Not Applicable" AS na,
             split(replace(replace(replace(s.study_data_types, '[', ''), ']', ''), '"', ''), ", ") AS study_data_types
@@ -2836,20 +2506,14 @@ indices:
             CASE WHEN size(experimental_strategies) = 0 THEN [na] ELSE experimental_strategies END AS experimental_strategies,
             CASE WHEN size(file_types) = 0 THEN [na] ELSE file_types END AS file_types,
             files_is_supplementary_file_filter
-          RETURN DISTINCT
-            f.file_id + "_" + COALESCE(study_data_type, nsd) AS file_id_study_data_type,
-            experimental_strategies,
-            file_types,
-            files_is_supplementary_file_filter,
-            files_is_supplementary_file_filter AS is_supplementary_file
-        page_size: 5000
-      # Participants
-      - name: Participants
-        # sex
-        query: |
-          MATCH (f:file)
-          WITH DISTINCT f
-          SKIP $skip LIMIT $limit
+          RETURN DISTINCT f.file_id + "_" + COALESCE(study_data_type, nsd) AS paired_left_file_id_study_data_type,
+            experimental_strategies AS paired_left_experimental_strategies,
+            file_types AS paired_left_file_types,
+            files_is_supplementary_file_filter AS paired_left_files_is_supplementary_file_filter,
+            files_is_supplementary_file_filter AS paired_left_is_supplementary_file
+          }
+          CALL { WITH f
+          WITH f
           OPTIONAL MATCH (f)-[:of_study]->(s:study)
           WITH DISTINCT s, COLLECT(DISTINCT f) AS fs, "Not specified in data" AS nsd, "Not Applicable" AS na,
             split(replace(replace(replace(s.study_data_types, '[', ''), ']', ''), '"', ''), ", ") AS study_data_types
@@ -2862,11 +2526,16 @@ indices:
             COLLECT(DISTINCT CASE WHEN p IS NULL THEN null ELSE COALESCE(p.sex, nsd) END) AS sex
           WITH f, study_data_type, nsd, na,
             CASE WHEN size(sex) = 0 THEN [na] ELSE sex END AS sex
-          RETURN DISTINCT
-            f.file_id + "_" + COALESCE(study_data_type, nsd) AS file_id_study_data_type,
-            sex
-        page_size: 5000
-      # Samples
+          RETURN DISTINCT f.file_id + "_" + COALESCE(study_data_type, nsd) AS paired_right_file_id_study_data_type,
+            sex AS paired_right_sex
+          }
+          WITH * WHERE paired_left_file_id_study_data_type = paired_right_file_id_study_data_type
+          RETURN paired_left_file_id_study_data_type AS file_id_study_data_type,
+            paired_left_experimental_strategies AS experimental_strategies,
+            paired_left_file_types AS file_types,
+            paired_left_files_is_supplementary_file_filter AS files_is_supplementary_file_filter,
+            paired_left_is_supplementary_file AS is_supplementary_file,
+            paired_right_sex AS sex
       - name: Samples
         # is_tumor
         # sample_types
@@ -2923,19 +2592,14 @@ indices:
             primary_diagnoses
         page_size: 5000
       # Genomic Info
-      - name: Genomic Info
-        # library_strategies 
-        # library_source_materials
-        # library_source_molecules
-        # library_layouts
-        # library_selections
-        # platforms
-        # instrument_models
-        # reference_genome_assemblies
-        query: |
+      - name: Genomic Info + Imaging
+        page_size: 5000
+        query: |-
           MATCH (f:file)
           WITH DISTINCT f
           SKIP $skip LIMIT $limit
+          CALL { WITH f
+          WITH f
           OPTIONAL MATCH (f)-[:of_study]->(s:study)
           WITH DISTINCT s, COLLECT(DISTINCT f) AS fs, "Not specified in data" AS nsd, "Not Applicable" AS na,
             split(replace(replace(replace(s.study_data_types, '[', ''), ']', ''), '"', ''), ", ") AS study_data_types
@@ -2962,27 +2626,18 @@ indices:
             CASE WHEN size(platforms) = 0 THEN [na] ELSE platforms END AS platforms,
             CASE WHEN size(instrument_models) = 0 THEN [na] ELSE instrument_models END AS instrument_models,
             CASE WHEN size(reference_genome_assemblies) = 0 THEN [na] ELSE reference_genome_assemblies END AS reference_genome_assemblies
-          RETURN DISTINCT
-            f.file_id + "_" + COALESCE(study_data_type, nsd) AS file_id_study_data_type,
-            library_strategies,
-            library_source_materials,
-            library_source_molecules,
-            library_layouts,
-            library_selections,
-            platforms,
-            instrument_models,
-            reference_genome_assemblies
-        page_size: 5000
-      # Imaging
-      - name: Imaging
-        # image_modality
-        # organ_or_tissue
-        # tissue_fixative
-        # imaging_assay_type
-        query: |
-          MATCH (f:file)
-          WITH DISTINCT f
-          SKIP $skip LIMIT $limit
+          RETURN DISTINCT f.file_id + "_" + COALESCE(study_data_type, nsd) AS paired_left_file_id_study_data_type,
+            library_strategies AS paired_left_library_strategies,
+            library_source_materials AS paired_left_library_source_materials,
+            library_source_molecules AS paired_left_library_source_molecules,
+            library_layouts AS paired_left_library_layouts,
+            library_selections AS paired_left_library_selections,
+            platforms AS paired_left_platforms,
+            instrument_models AS paired_left_instrument_models,
+            reference_genome_assemblies AS paired_left_reference_genome_assemblies
+          }
+          CALL { WITH f
+          WITH f
           OPTIONAL MATCH (f)-[:of_study]->(s:study)
           WITH DISTINCT s, COLLECT(DISTINCT f) AS fs, "Not specified in data" AS nsd, "Not Applicable" AS na,
             split(replace(replace(replace(s.study_data_types, '[', ''), ']', ''), '"', ''), ", ") AS study_data_types
@@ -3002,21 +2657,34 @@ indices:
             CASE WHEN size(image_modality) = 0 THEN [na] ELSE image_modality END AS image_modality,
             CASE WHEN size(imaging_assay_type) = 0 THEN [na] ELSE imaging_assay_type END AS imaging_assay_type,
             CASE WHEN size(tissue_fixative) = 0 THEN [na] ELSE tissue_fixative END AS tissue_fixative
-          RETURN DISTINCT 
-            f.file_id + "_" + COALESCE(study_data_type, nsd) AS file_id_study_data_type,
-            organ_or_tissue,
-            image_modality,
-            imaging_assay_type,
-            tissue_fixative 
+          RETURN DISTINCT f.file_id + "_" + COALESCE(study_data_type, nsd) AS paired_right_file_id_study_data_type,
+            organ_or_tissue AS paired_right_organ_or_tissue,
+            image_modality AS paired_right_image_modality,
+            imaging_assay_type AS paired_right_imaging_assay_type,
+            tissue_fixative AS paired_right_tissue_fixative
+          }
+          WITH * WHERE paired_left_file_id_study_data_type = paired_right_file_id_study_data_type
+          RETURN paired_left_file_id_study_data_type AS file_id_study_data_type,
+            paired_left_library_strategies AS library_strategies,
+            paired_left_library_source_materials AS library_source_materials,
+            paired_left_library_source_molecules AS library_source_molecules,
+            paired_left_library_layouts AS library_layouts,
+            paired_left_library_selections AS library_selections,
+            paired_left_platforms AS platforms,
+            paired_left_instrument_models AS instrument_models,
+            paired_left_reference_genome_assemblies AS reference_genome_assemblies,
+            paired_right_organ_or_tissue AS organ_or_tissue,
+            paired_right_image_modality AS image_modality,
+            paired_right_imaging_assay_type AS imaging_assay_type,
+            paired_right_tissue_fixative AS tissue_fixative
+      - name: Proteomic + caNanoLab Protocol
         page_size: 5000
-      # Proteomic
-      - name: Proteomic
-        # analytical_fractions
-        # instrument_makes
-        query: |
+        query: |-
           MATCH (f:file)
           WITH DISTINCT f
           SKIP $skip LIMIT $limit
+          CALL { WITH f
+          WITH f
           OPTIONAL MATCH (f)-[:of_study]->(s:study)
           WITH DISTINCT s, COLLECT(DISTINCT f) AS fs, "Not specified in data" AS nsd, "Not Applicable" AS na,
             split(replace(replace(replace(s.study_data_types, '[', ''), ']', ''), '"', ''), ", ") AS study_data_types
@@ -3031,21 +2699,12 @@ indices:
           WITH f, study_data_type, nsd, na,
             CASE WHEN size(analytical_fractions) = 0 THEN [na] ELSE analytical_fractions END AS analytical_fractions,
             CASE WHEN size(instrument_makes) = 0 THEN [na] ELSE instrument_makes END AS instrument_makes
-          RETURN DISTINCT 
-            f.file_id + "_" + COALESCE(study_data_type, nsd) AS file_id_study_data_type,
-            analytical_fractions,
-            instrument_makes
-        page_size: 5000
-      # caNanoLab Protocol
-      - name: "caNanoLab Protocol"
-        # protocol_names
-        # protocol_types
-        # doi_urls
-        # dois
-        query: |
-          MATCH (f:file)
-          WITH DISTINCT f
-          SKIP $skip LIMIT $limit
+          RETURN DISTINCT f.file_id + "_" + COALESCE(study_data_type, nsd) AS paired_left_file_id_study_data_type,
+            analytical_fractions AS paired_left_analytical_fractions,
+            instrument_makes AS paired_left_instrument_makes
+          }
+          CALL { WITH f
+          WITH f
           OPTIONAL MATCH (f)-[:of_study]->(s:study)
           WITH DISTINCT s, COLLECT(DISTINCT f) AS fs, "Not specified in data" AS nsd, "Not Applicable" AS na,
             split(replace(replace(replace(s.study_data_types, '[', ''), ']', ''), '"', ''), ", ") AS study_data_types
@@ -3059,14 +2718,20 @@ indices:
             COLLECT(DISTINCT CASE WHEN proto IS NULL THEN null ELSE COALESCE(proto.protocol_type, nsd) END) AS protocol_types_raw,
             COLLECT(DISTINCT CASE WHEN proto IS NULL THEN null ELSE COALESCE(proto.doi_url, nsd) END) AS doi_urls_raw,
             COLLECT(DISTINCT CASE WHEN proto IS NULL THEN null ELSE COALESCE(proto.doi, nsd) END) AS dois_raw
-          RETURN DISTINCT
-            f.file_id + "_" + COALESCE(study_data_type, nsd) AS file_id_study_data_type,
-            CASE WHEN size(protocol_names_raw)=0 THEN [na] ELSE protocol_names_raw END AS protocol_names,
-            CASE WHEN size(protocol_types_raw)=0 THEN [na] ELSE protocol_types_raw END AS protocol_types,
-            CASE WHEN size(doi_urls_raw)=0 THEN [na] ELSE doi_urls_raw END AS doi_urls,
-            CASE WHEN size(dois_raw)=0 THEN [na] ELSE dois_raw END AS dois
-        page_size: 5000
-      # caNanoLab Publication
+          RETURN DISTINCT f.file_id + "_" + COALESCE(study_data_type, nsd) AS paired_right_file_id_study_data_type,
+            CASE WHEN size(protocol_names_raw)=0 THEN [na] ELSE protocol_names_raw END AS paired_right_protocol_names,
+            CASE WHEN size(protocol_types_raw)=0 THEN [na] ELSE protocol_types_raw END AS paired_right_protocol_types,
+            CASE WHEN size(doi_urls_raw)=0 THEN [na] ELSE doi_urls_raw END AS paired_right_doi_urls,
+            CASE WHEN size(dois_raw)=0 THEN [na] ELSE dois_raw END AS paired_right_dois
+          }
+          WITH * WHERE paired_left_file_id_study_data_type = paired_right_file_id_study_data_type
+          RETURN paired_left_file_id_study_data_type AS file_id_study_data_type,
+            paired_left_analytical_fractions AS analytical_fractions,
+            paired_left_instrument_makes AS instrument_makes,
+            paired_right_protocol_names AS protocol_names,
+            paired_right_protocol_types AS protocol_types,
+            paired_right_doi_urls AS doi_urls,
+            paired_right_dois AS dois
       - name: "caNanoLab Publication"
         # publication_titles
         # publication_statuses
@@ -3250,13 +2915,14 @@ indices:
       page_size: 5000
     update_queries:
       # Study
-      - name: "Study"
-        # study_gs
-        # study_phs_accession_gs
-        query: |
+      - name: Study + Site
+        page_size: 5000
+        query: |-
           MATCH (p:participant)
           WITH DISTINCT p
           SKIP $skip LIMIT $limit
+          CALL { WITH p
+          WITH p
           OPTIONAL MATCH (p)-->(s:study)
           WITH p.study_participant_id AS study_participant_id,
               COLLECT(DISTINCT s.study_name) AS study_names,
@@ -3279,26 +2945,23 @@ indices:
           WITH study_participant_id,
               CASE WHEN size(sorted_studies) = 0 THEN [na] ELSE sorted_studies END AS study_gs,
               CASE WHEN size(sorted_study_phs_accessions_gs) = 0 THEN [na] ELSE sorted_study_phs_accessions_gs END AS study_phs_accession_gs
-          RETURN DISTINCT
-            study_participant_id,
-            study_gs,
-            study_phs_accession_gs
-        page_size: 5000
-      # Site
-      - name: "Site"
-        # site_gs
-        query: |
-          MATCH (p:participant)
-          WITH DISTINCT p
-          SKIP $skip LIMIT $limit
+          RETURN DISTINCT study_participant_id AS paired_left_study_participant_id,
+            study_gs AS paired_left_study_gs,
+            study_phs_accession_gs AS paired_left_study_phs_accession_gs
+          }
+          CALL { WITH p
+          WITH p
           OPTIONAL MATCH (p)<-[*]-(d:diagnosis)
           WITH p.study_participant_id AS study_participant_id, COLLECT(DISTINCT d.primary_site) AS sites, "Not Applicable" AS na
           WITH study_participant_id, CASE WHEN size(sites) = 0 THEN [na] ELSE sites END AS site_gs
-          RETURN DISTINCT
-            study_participant_id,
-            site_gs
-        page_size: 5000
-      # Sex
+          RETURN DISTINCT study_participant_id AS paired_right_study_participant_id,
+            site_gs AS paired_right_site_gs
+          }
+          WITH * WHERE paired_left_study_participant_id = paired_right_study_participant_id
+          RETURN paired_left_study_participant_id AS study_participant_id,
+            paired_left_study_gs AS study_gs,
+            paired_left_study_phs_accession_gs AS study_phs_accession_gs,
+            paired_right_site_gs AS site_gs
       - name: "Sex"
         # sex_gs
         query: |
@@ -3340,54 +3003,9 @@ indices:
       page_size: 5000
     update_queries:
       # Subject IDs Filter
-      - name: "Subject IDs Filter"
-        # subject_ids_filter
-        query: |
-          MATCH (samp:sample)
-          WITH DISTINCT samp
-          SKIP $skip LIMIT $limit
-          OPTIONAL MATCH (samp)-[:of_participant]->(p:participant)
-          WITH samp.sample_id AS sample_id, 
-            COLLECT(DISTINCT p.participant_id) AS participant_ids,
-            "Not Applicable" AS na
-          RETURN DISTINCT
-            sample_id,
-            CASE WHEN size(participant_ids) = 0 THEN [na] ELSE participant_ids END AS subject_ids_filter
+      - name: Subject IDs Filter + Study
         page_size: 5000
-      - name: "Study"
-        # study_gs
-        # study_phs_accession_gs
-        query: |
-          MATCH (samp:sample)
-          WITH DISTINCT samp
-          SKIP $skip LIMIT $limit
-          OPTIONAL MATCH (samp)-[*]->(s:study)
-          WITH samp.sample_id AS sample_id,
-              COLLECT(DISTINCT s.study_name) AS study_names,
-              COLLECT(DISTINCT s.phs_accession) AS study_phs_accessions,
-              "Not Applicable" AS na
-          CALL {
-            WITH study_names
-            UNWIND study_names AS study_name
-            WITH study_name
-            ORDER BY study_name
-            RETURN COLLECT(study_name) AS sorted_studies
-          }
-          CALL {
-            WITH study_phs_accessions
-            UNWIND study_phs_accessions AS study_phs_accession
-            WITH study_phs_accession
-            ORDER BY study_phs_accession
-            RETURN COLLECT(study_phs_accession) AS sorted_study_phs_accessions_gs
-          }
-          WITH sample_id,
-              CASE WHEN size(sorted_studies) = 0 THEN [na] ELSE sorted_studies END AS study_gs,
-              CASE WHEN size(sorted_study_phs_accessions_gs) = 0 THEN [na] ELSE sorted_study_phs_accessions_gs END AS study_phs_accession_gs
-          RETURN DISTINCT
-            sample_id,
-            study_gs,
-            study_phs_accession_gs
-        page_size: 5000
+        query: "MATCH (samp:sample)\nWITH DISTINCT samp\nSKIP $skip LIMIT $limit\nCALL { WITH samp\nWITH samp\nOPTIONAL MATCH (samp)-[:of_participant]->(p:participant)\nWITH samp.sample_id AS sample_id, \n  COLLECT(DISTINCT p.participant_id) AS participant_ids,\n  \"Not Applicable\" AS na\nRETURN DISTINCT sample_id AS paired_left_sample_id,\n  CASE WHEN size(participant_ids) = 0 THEN [na] ELSE participant_ids END AS paired_left_subject_ids_filter\n}\nCALL { WITH samp\nWITH samp\nOPTIONAL MATCH (samp)-[*]->(s:study)\nWITH samp.sample_id AS sample_id,\n    COLLECT(DISTINCT s.study_name) AS study_names,\n    COLLECT(DISTINCT s.phs_accession) AS study_phs_accessions,\n    \"Not Applicable\" AS na\nCALL {\n  WITH study_names\n  UNWIND study_names AS study_name\n  WITH study_name\n  ORDER BY study_name\n  RETURN COLLECT(study_name) AS sorted_studies\n}\nCALL {\n  WITH study_phs_accessions\n  UNWIND study_phs_accessions AS study_phs_accession\n  WITH study_phs_accession\n  ORDER BY study_phs_accession\n  RETURN COLLECT(study_phs_accession) AS sorted_study_phs_accessions_gs\n}\nWITH sample_id,\n    CASE WHEN size(sorted_studies) = 0 THEN [na] ELSE sorted_studies END AS study_gs,\n    CASE WHEN size(sorted_study_phs_accessions_gs) = 0 THEN [na] ELSE sorted_study_phs_accessions_gs END AS study_phs_accession_gs\nRETURN DISTINCT sample_id AS paired_right_sample_id,\n  study_gs AS paired_right_study_gs,\n  study_phs_accession_gs AS paired_right_study_phs_accession_gs\n}\nWITH * WHERE paired_left_sample_id = paired_right_sample_id\nRETURN paired_left_sample_id AS sample_id,\n  paired_left_subject_ids_filter AS subject_ids_filter,\n  paired_right_study_gs AS study_gs,\n  paired_right_study_phs_accession_gs AS study_phs_accession_gs"
   - index_name: "gs_protocol"
     id_field: "protocol_pk_id"
     mapping:
@@ -3426,26 +3044,22 @@ indices:
       page_size: 5000
     update_queries:
       # Subject IDs Filter
-      - name: "Subject IDs Filter"
-        # subject_ids_filter
-        query: |
+      - name: Subject IDs Filter + Sample ID
+        page_size: 5000
+        query: |-
           MATCH (proto:Protocol)
           WITH DISTINCT proto
           SKIP $skip LIMIT $limit
+          CALL { WITH proto
+          WITH proto
           OPTIONAL MATCH (proto)-->(samp:sample)-[:of_participant]->(p:participant)
           WITH proto.protocol_pk_id AS protocol_pk_id,
           COLLECT(DISTINCT p.participant_id) AS participant_ids, "Not Applicable" AS na
-          RETURN DISTINCT
-            protocol_pk_id,
-            CASE WHEN size(participant_ids) = 0 THEN [na] ELSE participant_ids END AS subject_ids_filter
-        page_size: 5000
-      # Sample ID
-      - name: "Sample ID"
-        # sample_id_gs
-        query: |
-          MATCH (proto:Protocol)
-          WITH DISTINCT proto
-          SKIP $skip LIMIT $limit
+          RETURN DISTINCT protocol_pk_id AS paired_left_protocol_pk_id,
+            CASE WHEN size(participant_ids) = 0 THEN [na] ELSE participant_ids END AS paired_left_subject_ids_filter
+          }
+          CALL { WITH proto
+          WITH proto
           OPTIONAL MATCH (proto)-[:from_sample]->(samp:sample)
           WITH proto.protocol_pk_id AS protocol_pk_id,
             COLLECT(DISTINCT CASE WHEN samp IS NULL THEN null ELSE samp.sample_id END) AS sample_ids,
@@ -3459,11 +3073,13 @@ indices:
           }
           WITH protocol_pk_id,
             CASE WHEN size(sorted_sample_ids) = 0 THEN [na] ELSE sorted_sample_ids END AS sample_id_gs
-          RETURN DISTINCT
-            protocol_pk_id,
-            sample_id_gs
-        page_size: 5000
-      # Study
+          RETURN DISTINCT protocol_pk_id AS paired_right_protocol_pk_id,
+            sample_id_gs AS paired_right_sample_id_gs
+          }
+          WITH * WHERE paired_left_protocol_pk_id = paired_right_protocol_pk_id
+          RETURN paired_left_protocol_pk_id AS protocol_pk_id,
+            paired_left_subject_ids_filter AS subject_ids_filter,
+            paired_right_sample_id_gs AS sample_id_gs
       - name: "Study Info"
         # study_gs
         # study_phs_accession_gs
@@ -3556,51 +3172,44 @@ indices:
       page_size: 5000
     update_queries:
       # Participants
-      - name: "Participants"
-        # TODO: Future requirements clarification needed - determine if subject_id should be [String] array, comma-delimited string, or single value
-        # Currently returns first participant_id only
-        # subject_id_gs
-        # subject_ids_filter
-        query: |
+      - name: Participants + Samples
+        page_size: 5000
+        query: |-
           MATCH (f:file)
           WITH DISTINCT f
           SKIP $skip LIMIT $limit
+          CALL { WITH f
+          WITH f
           OPTIONAL MATCH (f)-[:of_participant]->(p:participant)
           WITH f.file_id AS file_id, COLLECT(DISTINCT p.participant_id) AS participant_ids, "Not Applicable" AS na
           WITH file_id, na, CASE WHEN size(participant_ids) = 0 THEN [] ELSE participant_ids END AS participant_ids
-          RETURN DISTINCT
-            file_id,
-            participant_ids[0] as subject_id_gs,
-            CASE WHEN size(participant_ids) = 0 THEN [na] ELSE participant_ids END AS subject_ids_filter
-        page_size: 5000
-      # Samples
-      - name: "Samples"
-        # TODO: Future requirements clarification needed - determine if sample_id should be [String] array, comma-delimited string, or single value
-        # Currently returns first sample_id only
-        # sample_id_gs
-        query: |
-          MATCH (f:file)
-          WITH DISTINCT f
-          SKIP $skip LIMIT $limit
+          RETURN DISTINCT file_id AS paired_left_file_id,
+            participant_ids[0] AS paired_left_subject_id_gs,
+            CASE WHEN size(participant_ids) = 0 THEN [na] ELSE participant_ids END AS paired_left_subject_ids_filter
+          }
+          CALL { WITH f
+          WITH f
           OPTIONAL MATCH (f)-[:of_participant]->(p:participant)
           WITH DISTINCT f, p
           OPTIONAL MATCH (p)<-[:of_participant]-(samp:sample)
           WITH f.file_id AS file_id, COLLECT(DISTINCT samp.sample_id) AS sample_ids
           WITH file_id, CASE WHEN size(sample_ids) = 0 THEN [] ELSE sample_ids END AS sample_ids
-          RETURN DISTINCT
-            file_id,
-            sample_ids[0] as sample_id_gs
+          RETURN DISTINCT file_id AS paired_right_file_id,
+            sample_ids[0] AS paired_right_sample_id_gs
+          }
+          WITH * WHERE paired_left_file_id = paired_right_file_id
+          RETURN paired_left_file_id AS file_id,
+            paired_left_subject_id_gs AS subject_id_gs,
+            paired_left_subject_ids_filter AS subject_ids_filter,
+            paired_right_sample_id_gs AS sample_id_gs
+      - name: Study Info + Experimental Strategies
         page_size: 5000
-      # Study Info
-      - name: "Study Info"
-        # accesses_gs
-        # acl_gs
-        # study_gs
-        # study_phs_accession_gs
-        query: |
+        query: |-
           MATCH (f:file)
           WITH DISTINCT f
           SKIP $skip LIMIT $limit
+          CALL { WITH f
+          WITH f
           OPTIONAL MATCH (f)-[:of_study]->(s:study)
           WITH f.file_id AS file_id, s, "Not specified in data" AS nsd, "Not Applicable" AS na
           WITH file_id, nsd, na,
@@ -3625,40 +3234,34 @@ indices:
           WITH file_id, nsd, na, accesses, acl,
             CASE WHEN size(sorted_studies) = 0 THEN [na] ELSE sorted_studies END AS study_gs,
             CASE WHEN size(sorted_study_phs_accessions_gs) = 0 THEN [na] ELSE sorted_study_phs_accessions_gs END AS study_phs_accession_gs
-          RETURN DISTINCT
-            file_id,
-            CASE WHEN size(accesses) = 0 THEN [na] ELSE accesses END AS accesses_gs,
-            CASE WHEN acl IS NULL THEN na ELSE COALESCE(acl, nsd) END AS acl_gs,
-            study_gs,
-            study_phs_accession_gs
-        page_size: 5000
-      # Experimental Strategies
-      - name: "Experimental Strategies"
-        # experimental_strategies_gs
-        query: |
-          MATCH (f:file)
-          WITH DISTINCT f
-          SKIP $skip LIMIT $limit
+          RETURN DISTINCT file_id AS paired_left_file_id,
+            CASE WHEN size(accesses) = 0 THEN [na] ELSE accesses END AS paired_left_accesses_gs,
+            CASE WHEN acl IS NULL THEN na ELSE COALESCE(acl, nsd) END AS paired_left_acl_gs,
+            study_gs AS paired_left_study_gs,
+            study_phs_accession_gs AS paired_left_study_phs_accession_gs
+          }
+          CALL { WITH f
+          WITH f
           WITH f, "Not specified in data" AS nsd,
             split(replace(replace(replace(f.experimental_strategy_and_data_subtypes, '[', ''), ']', ''), '"', ''), ", ") AS experimental_strategies
-          RETURN DISTINCT
-            f.file_id AS file_id,
-            CASE WHEN experimental_strategies IS NULL OR size(experimental_strategies)=0 THEN [nsd] ELSE experimental_strategies END AS experimental_strategies_gs
+          RETURN DISTINCT f.file_id AS paired_right_file_id,
+            CASE WHEN experimental_strategies IS NULL OR size(experimental_strategies)=0 THEN [nsd] ELSE experimental_strategies END AS paired_right_experimental_strategies_gs
+          }
+          WITH * WHERE paired_left_file_id = paired_right_file_id
+          RETURN paired_left_file_id AS file_id,
+            paired_left_accesses_gs AS accesses_gs,
+            paired_left_acl_gs AS acl_gs,
+            paired_left_study_gs AS study_gs,
+            paired_left_study_phs_accession_gs AS study_phs_accession_gs,
+            paired_right_experimental_strategies_gs AS experimental_strategies_gs
+      - name: Genomic Info GS + Protocols
         page_size: 5000
-      # Genomic Info GS
-      - name: "Genomic Info GS"
-        # library_strategies_gs
-        # library_source_materials_gs
-        # library_source_molecules_gs
-        # library_layouts_gs
-        # library_selections_gs
-        # platforms_gs
-        # instrument_models_gs
-        # reference_genome_assemblies_gs
-        query: |
+        query: |-
           MATCH (f:file)
           WITH DISTINCT f
           SKIP $skip LIMIT $limit
+          CALL { WITH f
+          WITH f
           OPTIONAL MATCH (f)<-[:of_file]-(g:genomic_info)
           WITH f.file_id AS file_id, g, "Not specified in data" AS nsd, "Not Applicable" AS na
           WITH file_id, nsd, na,
@@ -3670,24 +3273,18 @@ indices:
             COLLECT(DISTINCT CASE WHEN g IS NULL THEN null ELSE COALESCE(g.platform, nsd) END) AS platforms,
             COLLECT(DISTINCT CASE WHEN g IS NULL THEN null ELSE COALESCE(g.instrument_model, nsd) END) AS instrument_models,
             COLLECT(DISTINCT CASE WHEN g IS NULL THEN null ELSE COALESCE(g.reference_genome_assembly, nsd) END) AS reference_genome_assemblies
-          RETURN DISTINCT
-            file_id,
-            CASE WHEN size(library_strategies) = 0 THEN [na] ELSE library_strategies END AS library_strategies_gs,
-            CASE WHEN size(library_source_materials) = 0 THEN [na] ELSE library_source_materials END AS library_source_materials_gs,
-            CASE WHEN size(library_source_molecules) = 0 THEN [na] ELSE library_source_molecules END AS library_source_molecules_gs,
-            CASE WHEN size(library_layouts) = 0 THEN [na] ELSE library_layouts END AS library_layouts_gs,
-            CASE WHEN size(library_selections) = 0 THEN [na] ELSE library_selections END AS library_selections_gs,
-            CASE WHEN size(platforms) = 0 THEN [na] ELSE platforms END AS platforms_gs,
-            CASE WHEN size(instrument_models) = 0 THEN [na] ELSE instrument_models END AS instrument_models_gs,
-            CASE WHEN size(reference_genome_assemblies) = 0 THEN [na] ELSE reference_genome_assemblies END AS reference_genome_assemblies_gs
-        page_size: 5000
-      # Protocols GS
-      - name: "Protocols"
-        # protocol_pk_id_gs
-        query: |
-          MATCH (f:file)
-          WITH DISTINCT f
-          SKIP $skip LIMIT $limit
+          RETURN DISTINCT file_id AS paired_left_file_id,
+            CASE WHEN size(library_strategies) = 0 THEN [na] ELSE library_strategies END AS paired_left_library_strategies_gs,
+            CASE WHEN size(library_source_materials) = 0 THEN [na] ELSE library_source_materials END AS paired_left_library_source_materials_gs,
+            CASE WHEN size(library_source_molecules) = 0 THEN [na] ELSE library_source_molecules END AS paired_left_library_source_molecules_gs,
+            CASE WHEN size(library_layouts) = 0 THEN [na] ELSE library_layouts END AS paired_left_library_layouts_gs,
+            CASE WHEN size(library_selections) = 0 THEN [na] ELSE library_selections END AS paired_left_library_selections_gs,
+            CASE WHEN size(platforms) = 0 THEN [na] ELSE platforms END AS paired_left_platforms_gs,
+            CASE WHEN size(instrument_models) = 0 THEN [na] ELSE instrument_models END AS paired_left_instrument_models_gs,
+            CASE WHEN size(reference_genome_assemblies) = 0 THEN [na] ELSE reference_genome_assemblies END AS paired_left_reference_genome_assemblies_gs
+          }
+          CALL { WITH f
+          WITH f
           WITH f, "Not specified in data" AS nsd, "Not Applicable" AS na
           OPTIONAL MATCH (f)<-[*]-(proto:Protocol)
           WITH f.file_id AS file_id, nsd, na,
@@ -3696,15 +3293,28 @@ indices:
             COLLECT(DISTINCT CASE WHEN proto IS NULL THEN null ELSE COALESCE(proto.protocol_type, nsd) END) AS protocol_types,
             COLLECT(DISTINCT CASE WHEN proto IS NULL THEN null ELSE COALESCE(proto.doi, nsd) END) AS dois,
             COLLECT(DISTINCT CASE WHEN proto IS NULL THEN null ELSE COALESCE(proto.doi_url, nsd) END) AS doi_urls
-          RETURN DISTINCT
-            file_id,
-            CASE WHEN size(protocol_pk_ids) = 0 THEN [na] ELSE protocol_pk_ids END AS protocol_pk_id_gs,
-            CASE WHEN size(protocol_names) = 0 THEN [na] ELSE protocol_names END AS protocol_name_gs,
-            CASE WHEN size(protocol_types) = 0 THEN [na] ELSE protocol_types END AS protocol_types_gs,
-            CASE WHEN size(dois) = 0 THEN [na] ELSE dois END AS doi_gs,
-            CASE WHEN size(doi_urls) = 0 THEN [na] ELSE doi_urls END AS doi_url_gs
-        page_size: 5000
-      # Sites GS
+          RETURN DISTINCT file_id AS paired_right_file_id,
+            CASE WHEN size(protocol_pk_ids) = 0 THEN [na] ELSE protocol_pk_ids END AS paired_right_protocol_pk_id_gs,
+            CASE WHEN size(protocol_names) = 0 THEN [na] ELSE protocol_names END AS paired_right_protocol_name_gs,
+            CASE WHEN size(protocol_types) = 0 THEN [na] ELSE protocol_types END AS paired_right_protocol_types_gs,
+            CASE WHEN size(dois) = 0 THEN [na] ELSE dois END AS paired_right_doi_gs,
+            CASE WHEN size(doi_urls) = 0 THEN [na] ELSE doi_urls END AS paired_right_doi_url_gs
+          }
+          WITH * WHERE paired_left_file_id = paired_right_file_id
+          RETURN paired_left_file_id AS file_id,
+            paired_left_library_strategies_gs AS library_strategies_gs,
+            paired_left_library_source_materials_gs AS library_source_materials_gs,
+            paired_left_library_source_molecules_gs AS library_source_molecules_gs,
+            paired_left_library_layouts_gs AS library_layouts_gs,
+            paired_left_library_selections_gs AS library_selections_gs,
+            paired_left_platforms_gs AS platforms_gs,
+            paired_left_instrument_models_gs AS instrument_models_gs,
+            paired_left_reference_genome_assemblies_gs AS reference_genome_assemblies_gs,
+            paired_right_protocol_pk_id_gs AS protocol_pk_id_gs,
+            paired_right_protocol_name_gs AS protocol_name_gs,
+            paired_right_protocol_types_gs AS protocol_types_gs,
+            paired_right_doi_gs AS doi_gs,
+            paired_right_doi_url_gs AS doi_url_gs
       - name: "Sites GS"
         # sites_gs
         query: |
@@ -4447,146 +4057,12 @@ indices:
             accesses
         page_size: 1
       # Files
-      - name: "Files"
-        # files
-        # file_ids
-        # experimental_strategies
-        # file_types
-        # files_is_supplementary_file_filter
-        # file_names
-        # file_names_sort
-        query: |
-          MATCH (proto:Protocol)
-          WITH DISTINCT proto
-          SKIP $skip LIMIT $limit
-          OPTIONAL MATCH (f:file)<-[*]-(proto)
-          WITH proto.protocol_pk_id AS protocol_pk_id, COLLECT(DISTINCT f) AS fs, COLLECT(DISTINCT f.file_id) AS files, "Not specified in data" AS nsd, "Not Applicable" AS na
-          CALL {
-            WITH files
-            UNWIND CASE WHEN files IS NULL OR size(files) = 0 THEN [null] ELSE files END AS file_id
-            WITH file_id
-            ORDER BY file_id
-            RETURN collect(file_id) AS sorted_file_ids
-          }
-          CALL {
-            WITH protocol_pk_id, fs, nsd, na
-            WITH protocol_pk_id, nsd, na, fs
-            WITH protocol_pk_id, nsd, na, CASE WHEN fs IS NULL OR size(fs)=0 THEN [] ELSE fs END AS fs
-            WITH protocol_pk_id, nsd, na, fs, size(fs) = 0 AS no_files
-            UNWIND (CASE WHEN size(fs) = 0 THEN [null] ELSE fs END) AS f
-            WITH 
-              protocol_pk_id, f, nsd, na, no_files,
-              CASE WHEN f IS NULL THEN null ELSE split(replace(replace(replace(f.experimental_strategy_and_data_subtypes, '[', ''), ']', ''), '"', ''), ", ") END AS experimental_strategies
-            WITH 
-              protocol_pk_id, f, nsd, na, no_files,
-              CASE WHEN no_files THEN [na] WHEN experimental_strategies IS NULL OR size(experimental_strategies)=0 THEN [nsd] ELSE experimental_strategies END AS experimental_strategies
-            UNWIND experimental_strategies AS experimental_strategy
-            RETURN 
-              COLLECT(DISTINCT COALESCE(experimental_strategy, nsd)) AS experimental_strategies,
-              COLLECT(DISTINCT CASE WHEN f IS NULL THEN na ELSE COALESCE(f.file_type, nsd) END) AS file_types,
-              COLLECT(DISTINCT CASE WHEN f IS NULL THEN false ELSE COALESCE(f.is_supplementary_file, false) END) AS files_is_supplementary_file_filter,
-              COLLECT(DISTINCT CASE WHEN f IS NULL THEN null ELSE COALESCE(f.file_name, nsd) END) AS file_names
-          }
-          CALL {
-            WITH file_names, na
-            WITH CASE WHEN file_names IS NULL OR size(file_names)=0 THEN [na] ELSE file_names END AS file_names
-            UNWIND file_names AS file_name
-            WITH file_name
-            ORDER BY file_name
-            WITH collect(file_name) AS sorted_file_names
-            RETURN sorted_file_names, reduce(s = '', i IN sorted_file_names | s + i + '') AS file_names_sort
-          }
-          RETURN DISTINCT
-            protocol_pk_id,
-            sorted_file_ids AS file_ids,
-            sorted_file_ids AS files,
-            experimental_strategies,
-            file_types,
-            files_is_supplementary_file_filter,
-            file_names,
-            file_names_sort
+      - name: Files + Participants
         page_size: 5000
-      # Participants
-      - name: "Participants"
-        # sex
-        # subject_ids
-        query: |
-          MATCH (proto:Protocol)
-          WITH DISTINCT proto
-          SKIP $skip LIMIT $limit
-          OPTIONAL MATCH (proto)-->(samp:sample)-[:of_participant]->(p:participant)
-          WITH DISTINCT proto, p, "Not specified in data" AS nsd, "Not Applicable" AS na
-          WITH proto, nsd, na,
-            COLLECT(DISTINCT p.participant_id) AS participant_ids,
-            COLLECT(DISTINCT CASE WHEN p IS NULL THEN null ELSE COALESCE(p.sex, nsd) END) AS sex_values
-          WITH proto, nsd, na, participant_ids, sex_values,
-            CASE WHEN size(participant_ids) > 0 THEN participant_ids[0] ELSE na END AS subject_ids,
-            CASE WHEN size(sex_values) > 0 THEN sex_values[0] ELSE na END AS sex
-          RETURN DISTINCT
-            proto.protocol_pk_id AS protocol_pk_id,
-            subject_ids,
-            sex
-        page_size: 5000
-      # Samples
-      - name: Samples
-        # is_tumor
-        # sample_types
-        # analyte_type
-        # sample_ids
-        query: |
-          MATCH (proto:Protocol)
-          WITH DISTINCT proto
-          SKIP $skip LIMIT $limit
-          OPTIONAL MATCH (proto)-->(samp:sample)
-          WITH DISTINCT proto.protocol_pk_id AS protocol_pk_id, samp, "Not specified in data" AS nsd, "Not Applicable" AS na
-          WITH protocol_pk_id, nsd, na,
-            COLLECT(DISTINCT CASE WHEN samp IS NULL THEN null ELSE COALESCE(samp.sample_tumor_status, nsd) END) AS sample_tumor_status,
-            COLLECT(DISTINCT samp.sample_type) AS raw_sample_types,
-            COLLECT(DISTINCT CASE WHEN samp IS NULL THEN null ELSE COALESCE(samp.sample_id, nsd) END) AS sample_ids
-          CALL {
-            WITH raw_sample_types, nsd
-            UNWIND (CASE WHEN size(raw_sample_types) = 0 THEN [null] ELSE raw_sample_types END) AS raw_sample_type
-            WITH CASE WHEN raw_sample_type IS NULL THEN null ELSE COALESCE(TRIM(LAST(split(raw_sample_type, ':'))), nsd) END AS processed_sample_type
-            RETURN COLLECT(DISTINCT processed_sample_type) AS sample_type
-          }
-          WITH protocol_pk_id, nsd, na, sample_tumor_status, sample_ids, sample_type
-          WITH protocol_pk_id, nsd, na, 
-            CASE WHEN size(sample_tumor_status) = 0 THEN [na] ELSE sample_tumor_status END AS is_tumor,
-            CASE WHEN size(sample_type) = 0 THEN [na] ELSE sample_type END AS sample_types,
-            CASE WHEN size(sample_ids) = 0 THEN [na] ELSE sample_ids END AS sample_ids
-          RETURN 
-            protocol_pk_id,
-            sample_types,
-            sample_types AS analyte_type,
-            is_tumor,
-            sample_ids
-        page_size: 25000
-      # Diagnoses
-      - name: "Diagnoses"
-        # primary_diagnoses
-        # site
-        query: |
-          MATCH (proto:Protocol)
-          WITH DISTINCT proto
-          SKIP $skip LIMIT $limit
-          WITH proto, "Not specified in data" AS nsd, "Not Applicable" AS na
-          OPTIONAL MATCH (proto)-->(samp:sample)-->(p:participant)<--(diag1:diagnosis)
-          OPTIONAL MATCH (diag2:diagnosis)-->(samp:sample)<--(proto)
-          WITH proto, [diag1, diag2] AS diagList, nsd, na
-          UNWIND diagList AS diag
-          WITH DISTINCT diag as diag, proto, nsd, na
-          WITH proto.protocol_pk_id AS protocol_pk_id, nsd, na, diag,
-            COLLECT(DISTINCT CASE WHEN diag IS NULL THEN null ELSE COALESCE(diag.primary_diagnosis, nsd) END) AS primary_diagnoses,
-            COLLECT(DISTINCT CASE WHEN diag IS NULL THEN null ELSE COALESCE(diag.primary_site, nsd) END) AS site
-          WITH protocol_pk_id, nsd, na,
-            CASE WHEN site IS NULL OR SIZE(site) = 0 THEN [na] ELSE site END AS site,
-            CASE WHEN primary_diagnoses IS NULL OR SIZE(primary_diagnoses) = 0 THEN [na] ELSE primary_diagnoses END AS primary_diagnoses
-          RETURN DISTINCT
-            protocol_pk_id,
-            primary_diagnoses,
-            site
+        query: "MATCH (proto:Protocol)\nWITH DISTINCT proto\nSKIP $skip LIMIT $limit\nCALL { WITH proto\nWITH proto\nOPTIONAL MATCH (f:file)<-[*]-(proto)\nWITH proto.protocol_pk_id AS protocol_pk_id, COLLECT(DISTINCT f) AS fs, COLLECT(DISTINCT f.file_id) AS files, \"Not specified in data\" AS nsd, \"Not Applicable\" AS na\nCALL {\n  WITH files\n  UNWIND CASE WHEN files IS NULL OR size(files) = 0 THEN [null] ELSE files END AS file_id\n  WITH file_id\n  ORDER BY file_id\n  RETURN collect(file_id) AS sorted_file_ids\n}\nCALL {\n  WITH protocol_pk_id, fs, nsd, na\n  WITH protocol_pk_id, nsd, na, fs\n  WITH protocol_pk_id, nsd, na, CASE WHEN fs IS NULL OR size(fs)=0 THEN [] ELSE fs END AS fs\n  WITH protocol_pk_id, nsd, na, fs, size(fs) = 0 AS no_files\n  UNWIND (CASE WHEN size(fs) = 0 THEN [null] ELSE fs END) AS f\n  WITH \n    protocol_pk_id, f, nsd, na, no_files,\n    CASE WHEN f IS NULL THEN null ELSE split(replace(replace(replace(f.experimental_strategy_and_data_subtypes, '[', ''), ']', ''), '\"', ''), \", \") END AS experimental_strategies\n  WITH \n    protocol_pk_id, f, nsd, na, no_files,\n    CASE WHEN no_files THEN [na] WHEN experimental_strategies IS NULL OR size(experimental_strategies)=0 THEN [nsd] ELSE experimental_strategies END AS experimental_strategies\n  UNWIND experimental_strategies AS experimental_strategy\n  RETURN \n    COLLECT(DISTINCT COALESCE(experimental_strategy, nsd)) AS experimental_strategies,\n    COLLECT(DISTINCT CASE WHEN f IS NULL THEN na ELSE COALESCE(f.file_type, nsd) END) AS file_types,\n    COLLECT(DISTINCT CASE WHEN f IS NULL THEN false ELSE COALESCE(f.is_supplementary_file, false) END) AS files_is_supplementary_file_filter,\n    COLLECT(DISTINCT CASE WHEN f IS NULL THEN null ELSE COALESCE(f.file_name, nsd) END) AS file_names\n}\nCALL {\n  WITH file_names, na\n  WITH CASE WHEN file_names IS NULL OR size(file_names)=0 THEN [na] ELSE file_names END AS file_names\n  UNWIND file_names AS file_name\n  WITH file_name\n  ORDER BY file_name\n  WITH collect(file_name) AS sorted_file_names\n  RETURN sorted_file_names, reduce(s = '', i IN sorted_file_names | s + i + '') AS file_names_sort\n}\nRETURN DISTINCT protocol_pk_id AS paired_left_protocol_pk_id,\n  sorted_file_ids AS paired_left_file_ids,\n  sorted_file_ids AS paired_left_files,\n  experimental_strategies AS paired_left_experimental_strategies,\n  file_types AS paired_left_file_types,\n  files_is_supplementary_file_filter AS paired_left_files_is_supplementary_file_filter,\n  file_names AS paired_left_file_names,\n  file_names_sort AS paired_left_file_names_sort\n}\nCALL { WITH proto\nWITH proto\nOPTIONAL MATCH (proto)-->(samp:sample)-[:of_participant]->(p:participant)\nWITH DISTINCT proto, p, \"Not specified in data\" AS nsd, \"Not Applicable\" AS na\nWITH proto, nsd, na,\n  COLLECT(DISTINCT p.participant_id) AS participant_ids,\n  COLLECT(DISTINCT CASE WHEN p IS NULL THEN null ELSE COALESCE(p.sex, nsd) END) AS sex_values\nWITH proto, nsd, na, participant_ids, sex_values,\n  CASE WHEN size(participant_ids) > 0 THEN participant_ids[0] ELSE na END AS subject_ids,\n  CASE WHEN size(sex_values) > 0 THEN sex_values[0] ELSE na END AS sex\nRETURN DISTINCT proto.protocol_pk_id AS paired_right_protocol_pk_id,\n  subject_ids AS paired_right_subject_ids,\n  sex AS paired_right_sex\n}\nWITH * WHERE paired_left_protocol_pk_id = paired_right_protocol_pk_id\nRETURN paired_left_protocol_pk_id AS protocol_pk_id,\n  paired_left_file_ids AS file_ids,\n  paired_left_files AS files,\n  paired_left_experimental_strategies AS experimental_strategies,\n  paired_left_file_types AS file_types,\n  paired_left_files_is_supplementary_file_filter AS files_is_supplementary_file_filter,\n  paired_left_file_names AS file_names,\n  paired_left_file_names_sort AS file_names_sort,\n  paired_right_subject_ids AS subject_ids,\n  paired_right_sex AS sex"
+      - name: Samples + Diagnoses
         page_size: 20000
-      # File Genomic Info 
+        query: "MATCH (proto:Protocol)\nWITH DISTINCT proto\nSKIP $skip LIMIT $limit\nCALL { WITH proto\nWITH proto\nOPTIONAL MATCH (proto)-->(samp:sample)\nWITH DISTINCT proto.protocol_pk_id AS protocol_pk_id, samp, \"Not specified in data\" AS nsd, \"Not Applicable\" AS na\nWITH protocol_pk_id, nsd, na,\n  COLLECT(DISTINCT CASE WHEN samp IS NULL THEN null ELSE COALESCE(samp.sample_tumor_status, nsd) END) AS sample_tumor_status,\n  COLLECT(DISTINCT samp.sample_type) AS raw_sample_types,\n  COLLECT(DISTINCT CASE WHEN samp IS NULL THEN null ELSE COALESCE(samp.sample_id, nsd) END) AS sample_ids\nCALL {\n  WITH raw_sample_types, nsd\n  UNWIND (CASE WHEN size(raw_sample_types) = 0 THEN [null] ELSE raw_sample_types END) AS raw_sample_type\n  WITH CASE WHEN raw_sample_type IS NULL THEN null ELSE COALESCE(TRIM(LAST(split(raw_sample_type, ':'))), nsd) END AS processed_sample_type\n  RETURN COLLECT(DISTINCT processed_sample_type) AS sample_type\n}\nWITH protocol_pk_id, nsd, na, sample_tumor_status, sample_ids, sample_type\nWITH protocol_pk_id, nsd, na, \n  CASE WHEN size(sample_tumor_status) = 0 THEN [na] ELSE sample_tumor_status END AS is_tumor,\n  CASE WHEN size(sample_type) = 0 THEN [na] ELSE sample_type END AS sample_types,\n  CASE WHEN size(sample_ids) = 0 THEN [na] ELSE sample_ids END AS sample_ids\nRETURN protocol_pk_id AS paired_left_protocol_pk_id,\n  sample_types AS paired_left_sample_types,\n  sample_types AS paired_left_analyte_type,\n  is_tumor AS paired_left_is_tumor,\n  sample_ids AS paired_left_sample_ids\n}\nCALL { WITH proto\nWITH proto\nWITH proto, \"Not specified in data\" AS nsd, \"Not Applicable\" AS na\nOPTIONAL MATCH (proto)-->(samp:sample)-->(p:participant)<--(diag1:diagnosis)\nOPTIONAL MATCH (diag2:diagnosis)-->(samp:sample)<--(proto)\nWITH proto, [diag1, diag2] AS diagList, nsd, na\nUNWIND diagList AS diag\nWITH DISTINCT diag as diag, proto, nsd, na\nWITH proto.protocol_pk_id AS protocol_pk_id, nsd, na, diag,\n  COLLECT(DISTINCT CASE WHEN diag IS NULL THEN null ELSE COALESCE(diag.primary_diagnosis, nsd) END) AS primary_diagnoses,\n  COLLECT(DISTINCT CASE WHEN diag IS NULL THEN null ELSE COALESCE(diag.primary_site, nsd) END) AS site\nWITH protocol_pk_id, nsd, na,\n  CASE WHEN site IS NULL OR SIZE(site) = 0 THEN [na] ELSE site END AS site,\n  CASE WHEN primary_diagnoses IS NULL OR SIZE(primary_diagnoses) = 0 THEN [na] ELSE primary_diagnoses END AS primary_diagnoses\nRETURN DISTINCT protocol_pk_id AS paired_right_protocol_pk_id,\n  primary_diagnoses AS paired_right_primary_diagnoses,\n  site AS paired_right_site\n}\nWITH * WHERE paired_left_protocol_pk_id = paired_right_protocol_pk_id\nRETURN paired_left_protocol_pk_id AS protocol_pk_id,\n  paired_left_sample_types AS sample_types,\n  paired_left_analyte_type AS analyte_type,\n  paired_left_is_tumor AS is_tumor,\n  paired_left_sample_ids AS sample_ids,\n  paired_right_primary_diagnoses AS primary_diagnoses,\n  paired_right_site AS site"
       - name: "File Genomic Info"
         # library_strategies
         # library_source_materials
@@ -4664,16 +4140,14 @@ indices:
             tissue_fixative
         page_size: 5000
       # File Proteomic
-      - name: "File Proteomic"
-        # analytical_fractions
-        # instrument_makes
-        # aliquot_ids
-        # proteomic_instrument_models
-        # proteomic_design_descriptions
-        query: |
+      - name: File Proteomic + caNanoLab Publication
+        page_size: 5000
+        query: |-
           MATCH (proto:Protocol)
           WITH DISTINCT proto
           SKIP $skip LIMIT $limit
+          CALL { WITH proto
+          WITH proto
           OPTIONAL MATCH (proto)-[*]->(f:file)
           WITH DISTINCT proto.protocol_pk_id AS protocol_pk_id, f, "Not specified in data" AS nsd, "Not Applicable" AS na
           OPTIONAL MATCH (f)<-[:of_file]-(pr:proteomic)
@@ -4683,36 +4157,36 @@ indices:
             COLLECT(DISTINCT CASE WHEN pr IS NULL THEN null ELSE COALESCE(pr.aliquot_id, nsd) END) AS aliquot_ids_raw,
             COLLECT(DISTINCT CASE WHEN pr IS NULL THEN null ELSE COALESCE(pr.proteomic_instrument_model, nsd) END) AS proteomic_instrument_models_raw,
             COLLECT(DISTINCT CASE WHEN pr IS NULL THEN null ELSE COALESCE(pr.proteomic_design_description, nsd) END) AS proteomic_design_descriptions_raw
-          RETURN DISTINCT 
-            protocol_pk_id,
-            CASE WHEN size(analytical_fractions_raw)=0 THEN [na] ELSE analytical_fractions_raw END AS analytical_fractions,
-            CASE WHEN size(instrument_makes_raw)=0 THEN [na] ELSE instrument_makes_raw END AS instrument_makes,
-            CASE WHEN size(aliquot_ids_raw)=0 THEN [na] ELSE aliquot_ids_raw END AS aliquot_ids,
-            CASE WHEN size(proteomic_instrument_models_raw)=0 THEN [na] ELSE proteomic_instrument_models_raw END AS proteomic_instrument_models,
-            CASE WHEN size(proteomic_design_descriptions_raw)=0 THEN [na] ELSE proteomic_design_descriptions_raw END AS proteomic_design_descriptions
-        page_size: 5000
-      # caNanoLab Publication
-      - name: "caNanoLab Publication"
-        # publication_titles
-        # publication_statuses
-        # pub_ids
-        query: |
-          MATCH (proto:Protocol)
-          WITH DISTINCT proto
-          SKIP $skip LIMIT $limit
+          RETURN DISTINCT protocol_pk_id AS paired_left_protocol_pk_id,
+            CASE WHEN size(analytical_fractions_raw)=0 THEN [na] ELSE analytical_fractions_raw END AS paired_left_analytical_fractions,
+            CASE WHEN size(instrument_makes_raw)=0 THEN [na] ELSE instrument_makes_raw END AS paired_left_instrument_makes,
+            CASE WHEN size(aliquot_ids_raw)=0 THEN [na] ELSE aliquot_ids_raw END AS paired_left_aliquot_ids,
+            CASE WHEN size(proteomic_instrument_models_raw)=0 THEN [na] ELSE proteomic_instrument_models_raw END AS paired_left_proteomic_instrument_models,
+            CASE WHEN size(proteomic_design_descriptions_raw)=0 THEN [na] ELSE proteomic_design_descriptions_raw END AS paired_left_proteomic_design_descriptions
+          }
+          CALL { WITH proto
+          WITH proto
           WITH proto, "Not specified in data" AS nsd, "Not Applicable" AS na
           OPTIONAL MATCH (proto)-->(samp:sample)<-[*]-(pub:Publication)
           WITH proto, nsd, na,
             COLLECT(DISTINCT CASE WHEN pub IS NULL THEN null ELSE COALESCE(pub.Publication_Title, nsd) END) AS publication_titles_raw,
             COLLECT(DISTINCT CASE WHEN pub IS NULL THEN null ELSE COALESCE(pub.Publication_Status, nsd) END) AS publication_statuses_raw,
             COLLECT(DISTINCT CASE WHEN pub IS NULL THEN null ELSE COALESCE(pub.DOI_or_Pub_ID, nsd) END) AS pub_ids_raw
-          RETURN DISTINCT 
-            proto.protocol_pk_id AS protocol_pk_id,
-            CASE WHEN size(publication_titles_raw)=0 THEN [na] ELSE publication_titles_raw END AS publication_titles,
-            CASE WHEN size(publication_statuses_raw)=0 THEN [na] ELSE publication_statuses_raw END AS publication_statuses,
-            CASE WHEN size(pub_ids_raw)=0 THEN [na] ELSE pub_ids_raw END AS pub_ids
-        page_size: 5000
-      # caNanoLab Composition
+          RETURN DISTINCT proto.protocol_pk_id AS paired_right_protocol_pk_id,
+            CASE WHEN size(publication_titles_raw)=0 THEN [na] ELSE publication_titles_raw END AS paired_right_publication_titles,
+            CASE WHEN size(publication_statuses_raw)=0 THEN [na] ELSE publication_statuses_raw END AS paired_right_publication_statuses,
+            CASE WHEN size(pub_ids_raw)=0 THEN [na] ELSE pub_ids_raw END AS paired_right_pub_ids
+          }
+          WITH * WHERE paired_left_protocol_pk_id = paired_right_protocol_pk_id
+          RETURN paired_left_protocol_pk_id AS protocol_pk_id,
+            paired_left_analytical_fractions AS analytical_fractions,
+            paired_left_instrument_makes AS instrument_makes,
+            paired_left_aliquot_ids AS aliquot_ids,
+            paired_left_proteomic_instrument_models AS proteomic_instrument_models,
+            paired_left_proteomic_design_descriptions AS proteomic_design_descriptions,
+            paired_right_publication_titles AS publication_titles,
+            paired_right_publication_statuses AS publication_statuses,
+            paired_right_pub_ids AS pub_ids
       - name: "caNanoLab Composition"
         # nanomaterial_entities
         # functionalizing_entities
