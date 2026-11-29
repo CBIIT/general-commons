@@ -1740,9 +1740,8 @@ indices:
             sorted_reference_genome_assemblies AS reference_genome_assemblies
         page_size: 5000
       # Imaging
-      - name: Imaging + Proteomic
-        page_size: 5000
-        query: |-
+      - name: Imaging + Proteomic + Associated Files + Supplementary File Names
+        query: |
           MATCH (f:file)
           WITH DISTINCT f
           SKIP $skip LIMIT $limit
@@ -1794,16 +1793,16 @@ indices:
             WITH collect(assay_type) AS sorted_imaging_assay_type
             RETURN sorted_imaging_assay_type, reduce(s = '', i IN sorted_imaging_assay_type | s + i + '') AS imaging_assay_type_sort
           }
-          RETURN DISTINCT file_id AS paired_left_file_id,
-            sorted_organ_or_tissue AS paired_left_organ_or_tissue,
-            organ_or_tissue_sort AS paired_left_organ_or_tissue_sort,
-            sorted_image_modality AS paired_left_image_modality,
-            image_modality_sort AS paired_left_image_modality_sort,
-            sorted_imaging_assay_type AS paired_left_imaging_assay_type,
-            imaging_assay_type_sort AS paired_left_imaging_assay_type_sort,
-            sorted_tissue_fixative AS paired_left_tissue_fixative,
-            tissue_fixative_sort AS paired_left_tissue_fixative_sort,
-            license AS paired_left_license
+          RETURN DISTINCT file_id AS group0_file_id,
+            sorted_organ_or_tissue AS group0_organ_or_tissue,
+            organ_or_tissue_sort AS group0_organ_or_tissue_sort,
+            sorted_image_modality AS group0_image_modality,
+            image_modality_sort AS group0_image_modality_sort,
+            sorted_imaging_assay_type AS group0_imaging_assay_type,
+            imaging_assay_type_sort AS group0_imaging_assay_type_sort,
+            sorted_tissue_fixative AS group0_tissue_fixative,
+            tissue_fixative_sort AS group0_tissue_fixative_sort,
+            license AS group0_license
           }
           CALL { WITH f
           WITH f
@@ -1817,39 +1816,19 @@ indices:
             CASE WHEN size(analytical_fractions) = 0 THEN [na] ELSE analytical_fractions END AS analytical_fractions,
             CASE WHEN size(instrument_makes) = 0 THEN [na] ELSE instrument_makes END AS instrument_makes,
             CASE WHEN size(proteomic_design_descriptions) = 0 THEN [na] ELSE proteomic_design_descriptions END AS proteomic_design_descriptions
-          RETURN DISTINCT file_id AS paired_right_file_id,
-            analytical_fractions AS paired_right_analytical_fractions,
-            instrument_makes AS paired_right_instrument_makes,
-            proteomic_design_descriptions AS paired_right_proteomic_design_descriptions
+          RETURN DISTINCT file_id AS group1_file_id,
+            analytical_fractions AS group1_analytical_fractions,
+            instrument_makes AS group1_instrument_makes,
+            proteomic_design_descriptions AS group1_proteomic_design_descriptions
           }
-          WITH * WHERE paired_left_file_id = paired_right_file_id
-          RETURN paired_left_file_id AS file_id,
-            paired_left_organ_or_tissue AS organ_or_tissue,
-            paired_left_organ_or_tissue_sort AS organ_or_tissue_sort,
-            paired_left_image_modality AS image_modality,
-            paired_left_image_modality_sort AS image_modality_sort,
-            paired_left_imaging_assay_type AS imaging_assay_type,
-            paired_left_imaging_assay_type_sort AS imaging_assay_type_sort,
-            paired_left_tissue_fixative AS tissue_fixative,
-            paired_left_tissue_fixative_sort AS tissue_fixative_sort,
-            paired_left_license AS license,
-            paired_right_analytical_fractions AS analytical_fractions,
-            paired_right_instrument_makes AS instrument_makes,
-            paired_right_proteomic_design_descriptions AS proteomic_design_descriptions
-      - name: Associated Files + Supplementary File Names
-        page_size: 5000
-        query: |-
-          MATCH (f:file)
-          WITH DISTINCT f
-          SKIP $skip LIMIT $limit
           CALL { WITH f
           WITH f
           OPTIONAL MATCH (f)-->(af:file)
           WITH f.file_id AS file_id, af, "Not specified in data" AS nsd, "Not Applicable" AS na
-          RETURN DISTINCT file_id AS paired_left_file_id,
-            CASE WHEN af IS NULL THEN na ELSE COALESCE(af.file_name, nsd) END AS paired_left_associated_file,
-            CASE WHEN af IS NULL THEN na WHEN af.file_id IS NOT NULL THEN 'drs://nci-crdc.datacommons.io/' + af.file_id ELSE nsd END AS paired_left_associated_drs_uri,
-            CASE WHEN af IS NULL THEN na ELSE COALESCE(af.md5sum, nsd) END AS paired_left_associated_md5sum
+          RETURN DISTINCT file_id AS group2_file_id,
+            CASE WHEN af IS NULL THEN na ELSE COALESCE(af.file_name, nsd) END AS group2_associated_file,
+            CASE WHEN af IS NULL THEN na WHEN af.file_id IS NOT NULL THEN 'drs://nci-crdc.datacommons.io/' + af.file_id ELSE nsd END AS group2_associated_drs_uri,
+            CASE WHEN af IS NULL THEN na ELSE COALESCE(af.md5sum, nsd) END AS group2_associated_md5sum
           }
           CALL { WITH f
           WITH f
@@ -1866,17 +1845,30 @@ indices:
             WITH collect(file_name) AS sorted_supplementary_file_names
             RETURN sorted_supplementary_file_names, reduce(s = '', i IN sorted_supplementary_file_names | s + i + '') AS supplementary_file_names_sort
           }
-          RETURN DISTINCT file_id AS paired_right_file_id,
-            sorted_supplementary_file_names AS paired_right_supplementary_file_names,
-            supplementary_file_names_sort AS paired_right_supplementary_file_names_sort
+          RETURN DISTINCT file_id AS group3_file_id,
+            sorted_supplementary_file_names AS group3_supplementary_file_names,
+            supplementary_file_names_sort AS group3_supplementary_file_names_sort
           }
-          WITH * WHERE paired_left_file_id = paired_right_file_id
-          RETURN paired_left_file_id AS file_id,
-            paired_left_associated_file AS associated_file,
-            paired_left_associated_drs_uri AS associated_drs_uri,
-            paired_left_associated_md5sum AS associated_md5sum,
-            paired_right_supplementary_file_names AS supplementary_file_names,
-            paired_right_supplementary_file_names_sort AS supplementary_file_names_sort
+          WITH * WHERE group0_file_id = group1_file_id AND group0_file_id = group2_file_id AND group0_file_id = group3_file_id
+          RETURN group0_file_id AS file_id,
+            group0_organ_or_tissue AS organ_or_tissue,
+            group0_organ_or_tissue_sort AS organ_or_tissue_sort,
+            group0_image_modality AS image_modality,
+            group0_image_modality_sort AS image_modality_sort,
+            group0_imaging_assay_type AS imaging_assay_type,
+            group0_imaging_assay_type_sort AS imaging_assay_type_sort,
+            group0_tissue_fixative AS tissue_fixative,
+            group0_tissue_fixative_sort AS tissue_fixative_sort,
+            group0_license AS license,
+            group1_analytical_fractions AS analytical_fractions,
+            group1_instrument_makes AS instrument_makes,
+            group1_proteomic_design_descriptions AS proteomic_design_descriptions,
+            group2_associated_file AS associated_file,
+            group2_associated_drs_uri AS associated_drs_uri,
+            group2_associated_md5sum AS associated_md5sum,
+            group3_supplementary_file_names AS supplementary_file_names,
+            group3_supplementary_file_names_sort AS supplementary_file_names_sort
+        page_size: 5000
       - name: caNanoLab Protocol + caNanoLab Publication
         page_size: 5000
         query: |-
