@@ -19,7 +19,7 @@
         <java.version>25</java.version>
         <log4j2.version>2.25.5</log4j2.version>
         <spring.version>7.0.9</spring.version>
-        <tomcat.version>11.0.25</tomcat.version>
+        <tomcat.version>11.0.29</tomcat.version>
         <jackson-bom.version>3.1.7</jackson-bom.version>
     </properties>
     <dependencies>

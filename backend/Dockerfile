@@ -20,6 +20,8 @@ RUN useradd -r nonrootuser && rm -rf /usr/local/tomcat/webapps/*
 COPY --from=build /usr/src/app/target/CDS-*.war /usr/local/tomcat/webapps/ROOT.war
 # change ownership of the tomcat directory to the nonroot user
 RUN chown -R nonrootuser:nonrootuser /usr/local/tomcat
-RUN apt-get update && apt-get upgrade -y
+RUN apt-get update \
+    && apt-get install -y --only-upgrade libexpat1=2.7.4-1ubuntu0.3 \
+    && rm -rf /var/lib/apt/lists/*
 # switch to nonroot user
 USER nonrootuser
