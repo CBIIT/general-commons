@@ -175,3 +175,41 @@ class BaseService:
           listener=stack.listener,
           target_groups=[ecsTarget]
       )
+
+      # Extra health checks: an ALB target group supports only ONE health check path,
+      # so each additional endpoint gets its own target group attached to the same ECS service.
+      # ECS only keeps a task running if it is healthy in ALL attached target groups.
+      if config.has_option(service, 'extra_health_check_paths'):
+          extra_paths = [p.strip() for p in config[service]['extra_health_check_paths'].split(',') if p.strip()]
+          extra_priorities = [int(p) for p in config[service]['extra_health_check_priorities'].split(',')]
+          if len(extra_paths) != len(extra_priorities):
+              raise ValueError(f"[{service}] extra_health_check_paths and extra_health_check_priorities must have the same number of entries")
+
+          # Optional short names used as the target group suffix, e.g. mem,os -> gen-dev-cdk-backend-mem
+          if config.has_option(service, 'extra_health_check_names'):
+              extra_names = [n.strip() for n in config[service]['extra_health_check_names'].split(',') if n.strip()]
+              if len(extra_names) != len(extra_paths):
+                  raise ValueError(f"[{service}] extra_health_check_names must have the same number of entries as extra_health_check_paths")
+          else:
+              extra_names = [None] * len(extra_paths)
+
+          for hc_path, hc_priority, hc_short in zip(extra_paths, extra_priorities, extra_names):
+              hc_name = hc_path.strip('/').replace('/', '-')            # e.g. health-memgraph
+              tg_suffix = hc_short or (hc_name[len('health-'):] if hc_name.startswith('health-') else hc_name)
+              tg_name = f"{prefix}-{service}-{tg_suffix}"               # e.g. gen-dev-cdk-backend-memgraph
+              if len(tg_name) > 32:
+                  raise ValueError(f"Target group name '{tg_name}' is {len(tg_name)} chars; AWS limit is 32")
+              stack.listener.add_targets(f"ECS-{service}-{hc_name}-Target",
+                  port=config.getint(service, 'port'),
+                  protocol=elbv2.ApplicationProtocol.HTTP,
+                  target_group_name=tg_name,
+                  health_check=elbv2.HealthCheck(
+                      path=hc_path,
+                      timeout=Duration.seconds(config.getint(service, 'health_check_timeout')),
+                      interval=Duration.seconds(config.getint(service, 'health_check_interval')),
+                  ) if config.has_option(service, 'health_check_timeout') else elbv2.HealthCheck(path=hc_path),
+                  # a listener rule is required to associate the target group with the ALB
+                  conditions=[elbv2.ListenerCondition.path_patterns([hc_path])],
+                  priority=hc_priority,
+                  targets=[ecsService]
+              )
