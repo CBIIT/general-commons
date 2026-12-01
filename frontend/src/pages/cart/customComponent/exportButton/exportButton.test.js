@@ -29,7 +29,7 @@ jest.mock('../../../../bento/fileCentricCartWorkflowData', () => ({
   manifestData: { keysToInclude: ['file_id', 'file_name', 'study_acronym'], header: ['drs_uri', 'name', 'study'] },
   myFilesPageData: {
     tooltipIcon: 'help.svg',
-    tooltipAlt: 'tooltip icon',
+    tooltipAlt: 'Manifest download help',
     tooltipMessage: 'Choose Download Manifest from the Export and Download menu.',
   },
 }));
@@ -74,6 +74,7 @@ const wrapper = ({ children }) => (
 );
 
 const getExportButton = () => screen.getByRole('button', { name: /export and download/i });
+const getHelpButton = () => screen.getByRole('button', { name: 'Manifest download help' });
 
 // ClickAwayListener only arms itself on a macrotask after mount.
 const flushTimers = async (ms = 0) => {
@@ -199,7 +200,17 @@ describe('Implementation Requirements', () => {
   it('should show the Manifest guidance when the help icon beside the dropdown is hovered', async () => {
     render(<ExportButton />, { wrapper });
 
-    fireEvent.mouseOver(screen.getByRole('img', { name: 'tooltip icon' }));
+    fireEvent.mouseOver(getHelpButton());
+    await flushTimers(TOOLTIP_ENTER_DELAY_MS);
+
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Choose Download Manifest from the Export and Download menu.');
+  });
+
+  it('should show the Manifest guidance when the help icon receives keyboard focus', async () => {
+    render(<ExportButton />, { wrapper });
+
+    fireEvent.keyDown(document.body, { key: 'Tab' });
+    fireEvent.focusIn(getHelpButton());
     await flushTimers(TOOLTIP_ENTER_DELAY_MS);
 
     expect(screen.getByRole('tooltip')).toHaveTextContent('Choose Download Manifest from the Export and Download menu.');

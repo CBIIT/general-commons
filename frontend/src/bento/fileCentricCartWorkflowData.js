@@ -27,7 +27,7 @@ export const maximumNumberOfFilesAllowedInTheCart = 1000;
 export const myFilesPageData = {
   manifestFileName: 'GC File Manifest',
   tooltipIcon: 'https://raw.githubusercontent.com/google/material-design-icons/master/src/action/help/materialicons/24px.svg',
-  tooltipAlt: 'tooltip icon',
+  tooltipAlt: 'Manifest download help',
   tooltipMessage: <ManifestGuidance />,
   errorMessage: 'An error has occurred in loading CART',
   layout: [

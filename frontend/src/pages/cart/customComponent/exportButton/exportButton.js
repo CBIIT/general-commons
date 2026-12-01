@@ -167,7 +167,9 @@ const ExportButtonView = (props) => {
           arrow: classes.guidanceTooltipArrow,
         }}
       >
-        <img className="tooltip_icon" src={myFilesPageData.tooltipIcon} alt={myFilesPageData.tooltipAlt} />
+        <button type="button" className={classes.guidanceButton}>
+          <img className={classes.guidanceIcon} src={myFilesPageData.tooltipIcon} alt={myFilesPageData.tooltipAlt} />
+        </button>
       </ToolTip>
     </div>
   );

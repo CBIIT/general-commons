@@ -73,6 +73,19 @@ export const exportStyles = () => ({
   menuItemIcon: {
     marginRight: '10px',
   },
+  guidanceButton: {
+    display: 'flex',
+    margin: '0 0 30px 5px',
+    padding: 0,
+    border: 'none',
+    borderRadius: '50%',
+    background: 'none',
+    cursor: 'pointer',
+  },
+  guidanceIcon: {
+    display: 'block',
+    width: '20px',
+  },
   guidanceTooltip: {
     border: '#dc762f 1px solid',
   },
