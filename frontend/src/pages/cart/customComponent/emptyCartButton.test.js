@@ -69,6 +69,15 @@ describe('Basic Functionality', () => {
     expect(getEmptyCartButton()).toBeDisabled();
   });
 
+  it('should show a focus indicator when focused with the keyboard', () => {
+    render(<EmptyCartButton />, { wrapper });
+
+    fireEvent.keyDown(document.body, { key: 'Tab' });
+    fireEvent.focusIn(getEmptyCartButton());
+
+    expect(getEmptyCartButton().querySelector('.MuiTouchRipple-ripplePulsate')).toBeInTheDocument();
+  });
+
   it('should be enabled when the Cart holds Files', () => {
     render(<EmptyCartButton />, { wrapper });
 
