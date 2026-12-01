@@ -6,6 +6,7 @@ import { customMyFilesTabDownloadCSV, MY_CART_MANIFEST_QUERY } from './tableDown
 import CartMessage from '../pages/cart/customComponent/cartMessage';
 import ReadMe from '../pages/cart/customComponent/readme/readmeButton';
 import ExportButton from '../pages/cart/customComponent/exportButton/exportButtonController';
+import ManifestGuidance from '../pages/cart/customComponent/exportButton/manifestGuidance';
 import EmptyCartButton from '../pages/cart/customComponent/emptyCartButton';
 import { STATIC_CONTENT } from '../assets/staticContent';
 
@@ -26,9 +27,8 @@ export const maximumNumberOfFilesAllowedInTheCart = 1000;
 export const myFilesPageData = {
   manifestFileName: 'GC File Manifest',
   tooltipIcon: 'https://raw.githubusercontent.com/google/material-design-icons/master/src/action/help/materialicons/24px.svg',
-  tooltipAlt: 'tooltip icon',
-  tooltipMessage:
-    'To access and analyze files: select and remove unwanted files, choose “Download Manifest” from the “Export and Download” menu, and upload the resulting Manifest file to your Seven Bridges Genomics account.',
+  tooltipAlt: 'Manifest download help',
+  tooltipMessage: <ManifestGuidance />,
   errorMessage: 'An error has occurred in loading CART',
   layout: [
     {
