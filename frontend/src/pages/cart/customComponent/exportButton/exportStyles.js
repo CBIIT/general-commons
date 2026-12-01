@@ -29,6 +29,10 @@ const exportButtonBase = cartActionButtonStyle({ color: '#5F2E05', borderColor: 
 const noBorderTransition = 'background-color 250ms cubic-bezier(0.4, 0, 0.2, 1) 0ms,box-shadow 250ms cubic-bezier(0.4, 0, 0.2, 1) 0ms';
 
 export const exportStyles = () => ({
+  exportWrapper: {
+    display: 'flex',
+    alignItems: 'center',
+  },
   dropdownWrapper: {
     position: 'relative',
     marginTop: '6px',

@@ -27,7 +27,11 @@ jest.mock('./util/TableService', () => ({
 
 jest.mock('../../../../bento/fileCentricCartWorkflowData', () => ({
   manifestData: { keysToInclude: ['file_id', 'file_name', 'study_acronym'], header: ['drs_uri', 'name', 'study'] },
-  myFilesPageData: { tooltipMessage: 'Choose Download Manifest from the Export and Download menu.' },
+  myFilesPageData: {
+    tooltipIcon: 'help.svg',
+    tooltipAlt: 'tooltip icon',
+    tooltipMessage: 'Choose Download Manifest from the Export and Download menu.',
+  },
 }));
 
 const MANIFEST_QUERY = gql`
@@ -192,14 +196,23 @@ describe('Implementation Requirements', () => {
     expect(downloadJson.mock.calls[0][0].comment).toBe(CART_COMMENT);
   });
 
-  it('should make the Manifest guidance reachable from the Download Manifest option', async () => {
+  it('should show the Manifest guidance when the help icon beside the dropdown is hovered', async () => {
+    render(<ExportButton />, { wrapper });
+
+    fireEvent.mouseOver(screen.getByRole('img', { name: 'tooltip icon' }));
+    await flushTimers(TOOLTIP_ENTER_DELAY_MS);
+
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Choose Download Manifest from the Export and Download menu.');
+  });
+
+  it('should not show the Manifest guidance when the Download Manifest option is hovered', async () => {
     render(<ExportButton />, { wrapper });
 
     await openMenu();
     fireEvent.mouseOver(screen.getByRole('menuitem', { name: /download manifest/i }));
     await flushTimers(TOOLTIP_ENTER_DELAY_MS);
 
-    expect(screen.getByRole('tooltip')).toHaveTextContent('Choose Download Manifest from the Export and Download menu.');
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
   it('should open the Cancer Genomics Cloud destination when that option is chosen', async () => {

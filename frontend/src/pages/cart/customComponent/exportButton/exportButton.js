@@ -99,86 +99,76 @@ const ExportButtonView = (props) => {
     },
     {
       label: 'Download Manifest',
-      guidance: myFilesPageData.tooltipMessage,
       itemClassName: classes.manifestMenuItem,
       onSelect: downloadManifest,
     },
   ];
 
-  const options = exportOptions.map(({ label, icon, guidance, itemClassName, onSelect }) => {
-    const menuItem = (
-      <StyledMenuItem
-        key={label}
-        className={clsx(classes.styledMenuItem, itemClassName)}
-        onClick={() => {
-          onSelect();
-          setOpen(false);
-        }}
-      >
-        {icon && <img className={classes.menuItemIcon} src={icon} alt="" />}
-        {label}
-      </StyledMenuItem>
-    );
+  const options = exportOptions.map(({ label, icon, itemClassName, onSelect }) => (
+    <StyledMenuItem
+      key={label}
+      className={clsx(classes.styledMenuItem, itemClassName)}
+      onClick={() => {
+        onSelect();
+        setOpen(false);
+      }}
+    >
+      {icon && <img className={classes.menuItemIcon} src={icon} alt="" />}
+      {label}
+    </StyledMenuItem>
+  ));
 
-    if (!guidance) {
-      return menuItem;
-    }
-
-    return (
+  return (
+    <div className={classes.exportWrapper}>
+      <div className={classes.dropdownWrapper}>
+        <Button
+          classes={{
+            root: open ? classes.availableDownloadDropdownBtnIsOpen : classes.availableDownloadDropdownBtn,
+            startIcon: classes.availableDownloadDropdownBtnStartIcon,
+          }}
+          startIcon={<ArrowDropDownIcon className={open ? classes.caretOpen : classes.caret} />}
+          ref={anchorRef}
+          aria-controls={open ? 'menu-list-grow' : undefined}
+          aria-haspopup="true"
+          aria-expanded={open}
+          onClick={handleToggle}
+        >
+          Export and Download
+        </Button>
+        <Grow in={open} unmountOnExit style={{ transformOrigin: 'center top' }}>
+          <Paper className={classes.dropdownPaper}>
+            <ClickAwayListener onClickAway={handleClose}>
+              <MenuList
+                autoFocusItem={open}
+                id="menu-list-grow"
+                onKeyDown={handleListKeyDown}
+                classes={{
+                  root: classes.dropdownMenuList,
+                }}
+              >
+                {options}
+              </MenuList>
+            </ClickAwayListener>
+          </Paper>
+        </Grow>
+        <Portal>
+          <Snackbar open={failed} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}>
+            <Alert severity="error" onClose={dismissFailure}>
+              The Manifest could not be downloaded. Please try again.
+            </Alert>
+          </Snackbar>
+        </Portal>
+      </div>
       <ToolTip
-        key={label}
-        title={guidance}
-        placement="right"
+        title={myFilesPageData.tooltipMessage}
         arrow
         classes={{
           tooltip: classes.guidanceTooltip,
           arrow: classes.guidanceTooltipArrow,
         }}
       >
-        {menuItem}
+        <img className="tooltip_icon" src={myFilesPageData.tooltipIcon} alt={myFilesPageData.tooltipAlt} />
       </ToolTip>
-    );
-  });
-
-  return (
-    <div className={classes.dropdownWrapper}>
-      <Button
-        classes={{
-          root: open ? classes.availableDownloadDropdownBtnIsOpen : classes.availableDownloadDropdownBtn,
-          startIcon: classes.availableDownloadDropdownBtnStartIcon,
-        }}
-        startIcon={<ArrowDropDownIcon className={open ? classes.caretOpen : classes.caret} />}
-        ref={anchorRef}
-        aria-controls={open ? 'menu-list-grow' : undefined}
-        aria-haspopup="true"
-        aria-expanded={open}
-        onClick={handleToggle}
-      >
-        Export and Download
-      </Button>
-      <Grow in={open} unmountOnExit style={{ transformOrigin: 'center top' }}>
-        <Paper className={classes.dropdownPaper}>
-          <ClickAwayListener onClickAway={handleClose}>
-            <MenuList
-              autoFocusItem={open}
-              id="menu-list-grow"
-              onKeyDown={handleListKeyDown}
-              classes={{
-                root: classes.dropdownMenuList,
-              }}
-            >
-              {options}
-            </MenuList>
-          </ClickAwayListener>
-        </Paper>
-      </Grow>
-      <Portal>
-        <Snackbar open={failed} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}>
-          <Alert severity="error" onClose={dismissFailure}>
-            The Manifest could not be downloaded. Please try again.
-          </Alert>
-        </Snackbar>
-      </Portal>
     </div>
   );
 };
