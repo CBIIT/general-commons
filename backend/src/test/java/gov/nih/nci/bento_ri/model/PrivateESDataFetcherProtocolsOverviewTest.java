@@ -122,6 +122,28 @@ class PrivateESDataFetcherProtocolsOverviewTest {
         assertTrue(hasTermsFilter(query, "file_names", List.of("protocol.pdf")));
     }
 
+    // A race selection is a terms filter on the protocol query field race.
+    @Test
+    void shouldPassRaceFilter() throws Exception {
+        Map<String, Object> params = createBaseParams();
+        params.put("race", List.of("White", "Asian"));
+
+        fetcher.protocolOverview(params);
+
+        assertTrue(hasTermsFilter(queryCaptor.getValue(), "race", List.of("White", "Asian")));
+    }
+
+    // A races selection is a terms filter on the protocol index field races.
+    @Test
+    void shouldPassRacesFilter() throws Exception {
+        Map<String, Object> params = createBaseParams();
+        params.put("races", List.of("White", "Asian"));
+
+        fetcher.protocolOverview(params);
+
+        assertTrue(hasTermsFilter(queryCaptor.getValue(), "races", List.of("White", "Asian")));
+    }
+
     @Test
     void shouldSortByProtocolPkIdByDefault() throws Exception {
         fetcher.protocolOverview(createBaseParams());
@@ -138,6 +160,30 @@ class PrivateESDataFetcherProtocolsOverviewTest {
         fetcher.protocolOverview(params);
 
         assertEquals(Map.of("file_names_sort", "desc"), queryCaptor.getValue().get("sort"));
+    }
+
+    // order_by race sorts on the protocol index field race.
+    @Test
+    void shouldSortRaceByRaceField() throws Exception {
+        Map<String, Object> params = createBaseParams();
+        params.put("order_by", "race");
+        params.put("sort_direction", "ASC");
+
+        fetcher.protocolOverview(params);
+
+        assertEquals(Map.of("race", "asc"), queryCaptor.getValue().get("sort"));
+    }
+
+    // order_by races sorts on the protocol index field races.
+    @Test
+    void shouldSortRacesByRacesField() throws Exception {
+        Map<String, Object> params = createBaseParams();
+        params.put("order_by", "races");
+        params.put("sort_direction", "ASC");
+
+        fetcher.protocolOverview(params);
+
+        assertEquals(Map.of("races", "asc"), queryCaptor.getValue().get("sort"));
     }
 
     @Test

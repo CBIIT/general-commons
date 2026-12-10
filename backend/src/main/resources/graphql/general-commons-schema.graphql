@@ -7,6 +7,7 @@ type SubjectOverview {
     sex: String
     site: [String]
     race: String
+    races: [String]
     ethnicity: String
     primary_diagnosis: [String]
     samples: [String]
@@ -27,6 +28,8 @@ type SampleOverview {
     study_name: [String]
     sample_name: String
     organization_name: String
+    race: String
+    races:[String]
 }
 
 type FileOverview {
@@ -52,7 +55,8 @@ type FileOverview {
 
     subject_id: [String]
     sex: [String]
-    race: [String]
+    race: String
+    races: [String]
 
     primary_diagnoses: [String]
 
@@ -72,6 +76,8 @@ type ProtocolOverview{
     doi: String
     doi_url: String
     file_names: [String]
+    race: String
+    races: [String]
 }
 
 type FilesInList {
@@ -99,7 +105,8 @@ type FilesInList {
 
     subject_id: [String]
     sex: [String]
-    race: [String]
+    race: String
+    races: [String]
 
     primary_diagnoses: [String]
 
@@ -125,6 +132,7 @@ type SearchResult {
     numberOfProtocols: Int
 
     subjectCountByStudy: [GroupCount]
+    subjectCountByRace: [GroupCount]
     subjectCountByExperimentalStrategy: [GroupCount]
     subjectCountByAccess: [GroupCount]
     subjectCountBySex: [GroupCount]
@@ -168,6 +176,7 @@ type SearchResult {
     subjectCountByProgramAcronym: [GroupCount]
 
     filterSubjectCountByStudy: [GroupCount]
+    filterSubjectCountByRace: [GroupCount]
     filterSubjectCountByExperimentalStrategy: [GroupCount]
     filterSubjectCountByAccess: [GroupCount]
     filterSubjectCountBySex: [GroupCount]
@@ -1018,6 +1027,8 @@ type QueryType {
         experimental_strategies: [String] = []
         file_types: [String] = []
         sex: [String] = []
+        race: [String] = []
+        races: [String] = []
         image_modality: [String] = []
         instrument_models: [String] = []
         is_tumor: [String] = []
@@ -1084,6 +1095,8 @@ type QueryType {
         files: [String] = []
         sample_ids: [String] = []
         sex: [String] = []
+        race: [String] = []
+        races: [String] = []
         image_modality: [String] = []
         instrument_models: [String] = []
         is_tumor: [String] = []
@@ -1144,6 +1157,8 @@ type QueryType {
         experimental_strategies: [String] = []
         file_types: [String] = []
         sex: [String] = []
+        race: [String] = []
+        races: [String] = []
         image_modality: [String] = []
         instrument_models: [String] = []
         is_tumor: [String] = []
@@ -1204,6 +1219,8 @@ type QueryType {
         experimental_strategies: [String] = []
         file_types: [String] = []
         sex: [String] = []
+        race: [String] = []
+        races: [String] = []
         image_modality: [String] = []
         instrument_models: [String] = []
         is_tumor: [String] = []
@@ -1265,6 +1282,8 @@ type QueryType {
         experimental_strategies: [String] = []
         file_types: [String] = []
         sex: [String] = []
+        race: [String] = [],
+        races: [String] = [],
         image_modality: [String] = []
         instrument_models: [String] = []
         is_tumor: [String] = []
