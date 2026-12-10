@@ -39,6 +39,7 @@ public class PrivateESDataFetcher extends AbstractPrivateESDataFetcher {
     final String FILES_COUNT_END_POINT = "/dashboard_file/_count";
     final String STUDY_DATA_TYPES_END_POINT = "/dashboard_study_data_type/_search";
     final String FILES_EXPERIMENTAL_STRATEGY_END_POINT = "/dashboard_file_experimental_strategy/_search";
+    final String RACE_END_POINT = "/dashboard_race/_search";
 
     final String PROTOCOLS_END_POINT = "/dashboard_protocol/_search";
     final String PROTOCOLS_COUNT_END_POINT = "/dashboard_protocol/_count";
@@ -96,6 +97,13 @@ public class PrivateESDataFetcher extends AbstractPrivateESDataFetcher {
         final String FILTER_COUNT_QUERY = "filterCountQueryName";
         // Query related values
         final List<Map<String, String>> TERM_AGGS = new ArrayList<>();
+        // race
+        TERM_AGGS.add(Map.of(
+                AGG_NAME, "races",
+                WIDGET_QUERY, "subjectCountByRace",
+                FILTER_COUNT_QUERY, "filterSubjectCountByRace",
+                AGG_ENDPOINT, RACE_END_POINT
+        ));
         TERM_AGGS.add(Map.of(
                 AGG_NAME, "studies",
                 WIDGET_QUERY, "subjectCountByStudy",
@@ -481,6 +489,7 @@ public class PrivateESDataFetcher extends AbstractPrivateESDataFetcher {
                 new String[]{"file_ids", "file_ids"},
                 new String[]{"analyte_type", "analyte_type"},
                 new String[]{"race", "race"},
+                new String[]{"races", "races"},
                 new String[]{"ethnicity", "ethnicity"},
                 new String[]{"primary_diagnosis", "primary_diagnoses"}
         };
@@ -496,6 +505,7 @@ public class PrivateESDataFetcher extends AbstractPrivateESDataFetcher {
                 Map.entry("site", "site_sort"),
                 Map.entry("analyte_type", "sample_types_sort"),
                 Map.entry("race", "race"),
+                Map.entry("races", "races"),
                 Map.entry("ethnicity", "ethnicity"),
                 Map.entry("primary_diagnosis", "primary_diagnoses_sort"),
                 Map.entry("image_modality", "image_modality_sort"),
@@ -516,7 +526,9 @@ public class PrivateESDataFetcher extends AbstractPrivateESDataFetcher {
                 new String[]{"doi_url", "doi_url"},
                 new String[]{"file_names", "file_names"},
                 new String[]{"file_ids", "file_ids"},
-                new String[]{"files", "files"}
+                new String[]{"files", "files"},
+                new String[]{"race", "race"},
+                new String[]{"races", "races"}
         };
 
         String defaultSort = "protocol_pk_id"; // Default sort order
@@ -527,7 +539,9 @@ public class PrivateESDataFetcher extends AbstractPrivateESDataFetcher {
                 Map.entry("protocol_type", "protocol_type"),
                 Map.entry("doi", "doi"),
                 Map.entry("doi_url", "doi_url"),
-                Map.entry("file_names", "file_names_sort")
+                Map.entry("file_names", "file_names_sort"),
+                Map.entry("race", "race"),
+                Map.entry("races", "races")
         );
 
         return overview(PROTOCOLS_END_POINT, params, PROPERTIES, defaultSort, sortFieldMapping);
@@ -548,7 +562,9 @@ public class PrivateESDataFetcher extends AbstractPrivateESDataFetcher {
                 new String[]{"organ_or_tissue", "organ_or_tissue"},
                 new String[]{"study_name", "study_name"},
                 new String[]{"sample_name", "sample_name"},
-                new String[]{"organization_name", "organization_name"}
+                new String[]{"organization_name", "organization_name"},
+                new String[]{"race", "race"},
+                new String[]{"races", "races"}
         };
 
         String defaultSort = "sample_id"; // Default sort order
@@ -568,7 +584,9 @@ public class PrivateESDataFetcher extends AbstractPrivateESDataFetcher {
                 Map.entry("tissue_fixative", "tissue_fixative_sort"),
                 Map.entry("study_name", "study_name_sort"),
                 Map.entry("sample_name", "sample_name"),
-                Map.entry("organization_name", "organization_name_sort")
+                Map.entry("organization_name", "organization_name_sort"),
+                Map.entry("race", "race"),
+                Map.entry("races", "races")
         );
 
         return overview(SAMPLES_END_POINT, params, PROPERTIES, defaultSort, sortFieldMapping);
@@ -602,7 +620,9 @@ public class PrivateESDataFetcher extends AbstractPrivateESDataFetcher {
             new String[]{"release_datetime", "release_datetime"},
             new String[]{"is_supplementary_file", "is_supplementary_file"},
             new String[]{"supplementary_file_names", "supplementary_file_names"},
-            new String[]{"study_name", "study_name"}
+            new String[]{"study_name", "study_name"},
+            new String[]{"race", "race"},
+            new String[]{"races", "races"}
     };
 
         String defaultSort = "file_name"; // Default sort order
@@ -615,7 +635,6 @@ public class PrivateESDataFetcher extends AbstractPrivateESDataFetcher {
                 Map.entry("sample_id", "sample_id"),
                 Map.entry("experimental_strategy", "experimental_strategies_sort"),
                 Map.entry("sex", "sex_sort"),
-                Map.entry("race", "races_sort"),
                 Map.entry("primary_diagnoses", "primary_diagnoses_sort"),
                 Map.entry("analyte_type", "analyte_type_sort"),
                 Map.entry("is_tumor", "is_tumor_sort"),
@@ -633,7 +652,9 @@ public class PrivateESDataFetcher extends AbstractPrivateESDataFetcher {
                 Map.entry("tissue_fixative", "tissue_fixative_sort"),
                 Map.entry("is_supplementary_file", "is_supplementary_file"),
                 Map.entry("supplementary_file_names", "supplementary_file_names_sort"),
-                Map.entry("study_name", "study_name_sort")
+                Map.entry("study_name", "study_name_sort"),
+                Map.entry("race", "race"),
+                Map.entry("races", "races")
         );
 
         List<Map<String, Object>> fileOverview = overview(FILES_END_POINT, params, PROPERTIES, defaultSort, sortFieldMapping);
@@ -1283,7 +1304,8 @@ public class PrivateESDataFetcher extends AbstractPrivateESDataFetcher {
             new String[]{"sample_types", "sample_types"},
             new String[]{"experimental_strategy", "experimental_strategies"},
             new String[]{"sex", "sex"},
-            new String[]{"race", "races"},
+            new String[]{"race", "race"},
+            new String[]{"races", "races"},
             new String[]{"primary_diagnoses", "primary_diagnoses"},
             new String[]{"analyte_type", "analyte_type"},
             new String[]{"is_tumor", "is_tumor"},
@@ -1315,7 +1337,8 @@ public class PrivateESDataFetcher extends AbstractPrivateESDataFetcher {
                 Map.entry("sample_id", "sample_id"),
                 Map.entry("experimental_strategy", "experimental_strategies_sort"),
                 Map.entry("sex", "sex_sort"),
-                Map.entry("race", "races_sort"),
+                Map.entry("race", "race"),
+                Map.entry("races", "races"),
                 Map.entry("primary_diagnoses", "primary_diagnoses_sort"),
                 Map.entry("analyte_type", "analyte_type_sort"),
                 Map.entry("is_tumor", "is_tumor_sort"),

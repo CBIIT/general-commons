@@ -101,6 +101,27 @@ class PrivateESDataFetcherSubjectOverviewTest {
                 List.of("SAMP-001", "SAMP-002")));
     }
 
+    // A race selection is a terms filter on the participant index field race.
+    @Test
+    void shouldPassRaceFilter() throws Exception {
+        Map<String, Object> params = createBaseParams();
+        params.put("race", List.of("White", "Asian"));
+
+        fetcher.subjectOverview(params);
+
+        assertTrue(hasTermsFilter(queryCaptor.getValue(), "race", List.of("White", "Asian")));
+    }
+
+    // A races selection is a terms filter on the participant index field races.
+    @Test
+    void shouldPassRacesFilter() throws Exception {
+        Map<String, Object> params = createBaseParams();
+        params.put("races", List.of("White", "Asian"));
+
+        fetcher.subjectOverview(params);
+
+        assertTrue(hasTermsFilter(queryCaptor.getValue(), "races", List.of("White", "Asian")));
+    }
     // With no order_by, results are sorted by subject_ids ascending.
     @Test
     void shouldSortBySubjectIdsByDefault() throws Exception {
@@ -119,6 +140,18 @@ class PrivateESDataFetcherSubjectOverviewTest {
         fetcher.subjectOverview(params);
 
         assertEquals(Map.of("site_sort", "desc"), queryCaptor.getValue().get("sort"));
+    }
+
+    // order_by race sorts on the participant index field race.
+    @Test
+    void shouldSortRaceByRaceField() throws Exception {
+        Map<String, Object> params = createBaseParams();
+        params.put("order_by", "race");
+        params.put("sort_direction", "ASC");
+
+        fetcher.subjectOverview(params);
+
+        assertEquals(Map.of("race", "asc"), queryCaptor.getValue().get("sort"));
     }
 
     // Fields from a stubbed hit, such as subject_id and study_acronym, are returned as-is.
