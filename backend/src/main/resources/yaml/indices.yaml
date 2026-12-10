@@ -7,6 +7,7 @@ indices:
         - study_participant_id # participant.study_participant_id - single value
         - participant_id # participant.participant_id - single value
         - race # participant.race - single value
+        - races # participant.race - races_filter - array
         - sex # participant.sex - demographics_sex_filter - single value
         - ethnicity # participant.ethnicity - single value
         - subject_ids # participant.participant_id - single value
@@ -104,17 +105,31 @@ indices:
       # dbGaP_subject_id
       query: |
         MATCH (p:participant)
-        WITH DISTINCT p, "Not specified in data" AS nsd
+        WITH DISTINCT p, "Not specified in data" AS nsd, "Not Applicable" AS na
         ORDER BY p.study_participant_id
-        RETURN DISTINCT
-          p.study_participant_id as study_participant_id,
-          COALESCE(p.participant_id, nsd) as participant_id,
-          COALESCE(replace(replace(replace(p.race, '[', ''), ']', ''), '"', ''), nsd) as race,
-          COALESCE(p.sex, nsd) as sex,
-          COALESCE(replace(replace(replace(p.ethnicity, '[', ''), ']', ''), '"', ''), nsd) as ethnicity,
-          COALESCE(p.participant_id, nsd) as subject_ids,
-          COALESCE(p.dbGaP_subject_id, nsd) as dbGaP_subject_id
         SKIP $skip LIMIT $limit
+        CALL {
+          WITH p
+          UNWIND split(replace(replace(replace(COALESCE(p.race, ''), '[', ''), ']', ''), '"', ''), ',') AS part
+          WITH trim(part) AS race_value
+          WHERE race_value <> ''
+          WITH race_value
+          ORDER BY race_value
+          RETURN collect(DISTINCT race_value) AS sorted_races
+        }
+        WITH p, nsd, na, sorted_races,
+          CASE WHEN size(sorted_races) = 0 THEN na
+              ELSE reduce(s = '', i IN sorted_races | CASE WHEN s = '' THEN i ELSE s + ', ' + i END)
+          END AS race
+        RETURN DISTINCT
+          p.study_participant_id AS study_participant_id,
+          COALESCE(p.participant_id, nsd) AS participant_id,
+          race,
+          sorted_races as races,
+          COALESCE(p.sex, nsd) AS sex,
+          COALESCE(replace(replace(replace(p.ethnicity, '[', ''), ']', ''), '"', ''), nsd) AS ethnicity,
+          COALESCE(p.participant_id, nsd) AS subject_ids,
+          COALESCE(p.dbGaP_subject_id, nsd) AS dbGaP_subject_id
       page_size: 5000
     update_queries:
       # program
@@ -681,6 +696,8 @@ indices:
         - subject_ids # participant.participant_id - single value
         - subject_ids_filter # participant.participant_id - array
         - sex # participant.sex - single value
+        - race # participant.race - single value
+        - races # participant.race - races_filter - array
         # Study
         - studies # study.study_name - array
         - study_name # study.study_name - array
@@ -829,6 +846,7 @@ indices:
         # subject_ids
         # subject_ids_filter
         # sex
+        # races
         query: |
           MATCH (samp:sample)
           WITH DISTINCT samp
@@ -839,15 +857,30 @@ indices:
             COLLECT(DISTINCT p.participant_id) AS participant_ids,
             COLLECT(DISTINCT CASE WHEN p IS NULL THEN null ELSE COALESCE(p.participant_id, nsd) END) AS subject_ids_filter,
             COLLECT(DISTINCT CASE WHEN p IS NULL THEN null ELSE COALESCE(p.sex, nsd) END) AS sex_values
-          WITH samp, nsd, na, participant_ids, subject_ids_filter, sex_values,
+          CALL {
+            WITH samp
+            OPTIONAL MATCH (samp)-[:of_participant]->(rp:participant)
+            UNWIND split(replace(replace(replace(COALESCE(rp.race, ''), '[', ''), ']', ''), '"', ''), ',') AS part
+            WITH trim(part) AS race_value
+            WHERE race_value <> ''
+            WITH race_value
+            ORDER BY race_value
+            RETURN collect(DISTINCT race_value) AS sorted_races
+          }
+          WITH samp, nsd, na, participant_ids, subject_ids_filter, sex_values, sorted_races,
             CASE WHEN size(participant_ids) > 0 THEN participant_ids[0] ELSE na END AS subject_ids,
-            CASE WHEN size(sex_values) > 0 THEN sex_values[0] ELSE na END AS sex
+            CASE WHEN size(sex_values) > 0 THEN sex_values[0] ELSE na END AS sex,
+            CASE WHEN size(sorted_races) = 0 THEN na
+                ELSE reduce(s = '', i IN sorted_races | CASE WHEN s = '' THEN i ELSE s + ', ' + i END)
+            END AS race
           RETURN DISTINCT
             samp.sample_id AS sample_id,
             participant_ids,
             subject_ids,
             subject_ids_filter,
-            sex
+            sex,
+            race,
+            sorted_races as races
         page_size: 5000
       # Study
       - name: "Study"
@@ -1465,7 +1498,8 @@ indices:
         - study_data_types # study.study_data_types - array
         # Participants
         - sex # participant.sex - array
-        - races # participant.race - array
+        - race # participant.race - string
+        - races # participant.race - races_filter - array
         - subject_ids # participant.participant_id - array
         - study_participant_ids # participant.study_participant_id - array
         # Samples
@@ -1712,7 +1746,9 @@ indices:
           WITH f.file_id AS file_id, p, "Not specified in data" AS nsd, "Not Applicable" AS na
           WITH file_id, nsd, na,
             COLLECT(DISTINCT CASE WHEN p IS NULL THEN null ELSE COALESCE(p.sex, nsd) END) AS sex,
-            COLLECT(DISTINCT CASE WHEN p IS NULL THEN null ELSE COALESCE(replace(replace(replace(p.race, '[', ''), ']', ''), '"', ''), nsd) END) AS races,
+            COLLECT(DISTINCT CASE WHEN p IS NULL THEN null
+              WHEN trim(replace(replace(replace(COALESCE(p.race, ''), '[', ''), ']', ''), '"', '')) = '' THEN na
+              ELSE replace(replace(replace(p.race, '[', ''), ']', ''), '"', '') END) AS races,
             COLLECT(DISTINCT CASE WHEN p IS NULL THEN null ELSE COALESCE(p.participant_id, nsd) END) AS participant_ids,
             COLLECT(DISTINCT CASE WHEN p IS NULL THEN null ELSE COALESCE(p.study_participant_id, nsd) END) AS study_participant_ids
           WITH file_id, nsd, na,
@@ -1734,7 +1770,7 @@ indices:
             WITH race_value
             ORDER BY race_value
             WITH collect(race_value) AS sorted_races
-            RETURN sorted_races, reduce(s = '', i IN sorted_races | s + i + '') AS races_sort
+            RETURN sorted_races, reduce(s = '', i IN sorted_races | CASE WHEN s = '' THEN i ELSE s + ', ' + i END) AS race
           }
           CALL {
             WITH participant_ids
@@ -1743,12 +1779,12 @@ indices:
             ORDER BY participant_id
             RETURN collect(participant_id) AS sorted_subject_ids
           }
-          RETURN 
+          RETURN DISTINCT
             file_id,
             sorted_sex AS sex,
             sex_sort,
-            sorted_races AS races,
-            races_sort,
+            race,
+            sorted_races as races,
             sorted_subject_ids AS subject_ids,
             study_participant_ids
         page_size: 5000
@@ -2223,6 +2259,8 @@ indices:
         - study_data_types # study.study_data_types - array
         # Participants
         - sex # participant.sex - array
+        - races # participant.race - array
+        - race # derived from races - single value
         - subject_ids # participant.participant_id - array
         # Samples
         - sample_id # sample.sample_id - array
@@ -2364,6 +2402,8 @@ indices:
       # Participants
       - name: Participants
         # sex
+        # race
+        # races
         # subject_ids
         query: |
           MATCH (f:file)
@@ -2378,14 +2418,28 @@ indices:
           WITH f, experimental_strategy, p, nsd, na
           WITH f, experimental_strategy, nsd, na,
             COLLECT(DISTINCT CASE WHEN p IS NULL THEN null ELSE COALESCE(p.sex, nsd) END) AS sex,
+            COLLECT(DISTINCT CASE WHEN p IS NULL THEN null
+              WHEN trim(replace(replace(replace(COALESCE(p.race, ''), '[', ''), ']', ''), '"', '')) = '' THEN na
+              ELSE replace(replace(replace(p.race, '[', ''), ']', ''), '"', '') END) AS races,
             COLLECT(DISTINCT CASE WHEN p IS NULL THEN null ELSE COALESCE(p.participant_id, nsd) END) AS participant_ids
-          WITH f, experimental_strategy, nsd, na, sex, participant_ids
+          WITH f, experimental_strategy, nsd, na, sex, races, participant_ids
           WITH f, experimental_strategy, nsd, na,
             CASE WHEN size(sex) = 0 THEN [na] ELSE sex END AS sex,
+            CASE WHEN size(races) = 0 THEN [na] ELSE races END AS races,
             CASE WHEN size(participant_ids) = 0 THEN [na] ELSE participant_ids END AS subject_ids
+          CALL {
+            WITH races
+            UNWIND races AS race_value
+            WITH race_value
+            ORDER BY race_value
+            WITH collect(race_value) AS race_list
+            RETURN race_list, reduce(s = '', i IN race_list | CASE WHEN s = '' THEN i ELSE s + ', ' + i END) AS race
+          }
           RETURN 
             f.file_id + "_" + COALESCE(experimental_strategy, nsd) AS file_id_experimental_strategy,
             sex,
+            race,
+            race_list as races,
             subject_ids
         page_size: 5000
       # Samples
@@ -2677,6 +2731,8 @@ indices:
         - experimental_strategies # file.experimental_strategy_and_data_subtypes - files_experimental_strategy_filter - array
         - file_types # file.file_type - files_file_type_filter - array
         - sex # participant.sex - demographics_sex_filter - single value
+        - race # participant.race - single value
+        - races # participant.race - races_filter - array
         - is_tumor # sample.sample_tumor_status - samples_sample_tumor_status_filter - array
         - sample_types # sample.sample_type - samples_sample_type_filter - array
         - sample_ids # sample.sample_id - array
@@ -2846,6 +2902,8 @@ indices:
       # Participants
       - name: Participants
         # sex
+        # race
+        # races
         query: |
           MATCH (f:file)
           WITH DISTINCT f
@@ -2860,11 +2918,26 @@ indices:
           OPTIONAL MATCH (f)-[:of_participant]->(p:participant)
           WITH f, study_data_type, nsd, na,
             COLLECT(DISTINCT CASE WHEN p IS NULL THEN null ELSE COALESCE(p.sex, nsd) END) AS sex
-          WITH f, study_data_type, nsd, na,
-            CASE WHEN size(sex) = 0 THEN [na] ELSE sex END AS sex
+          CALL {
+            WITH f
+            OPTIONAL MATCH (f)-[:of_participant]->(rp:participant)
+            UNWIND split(replace(replace(replace(COALESCE(rp.race, ''), '[', ''), ']', ''), '"', ''), ',') AS part
+            WITH trim(part) AS race_value
+            WHERE race_value <> ''
+            WITH race_value
+            ORDER BY race_value
+            RETURN collect(DISTINCT race_value) AS sorted_races
+          }
+          WITH f, study_data_type, nsd, na, sorted_races,
+            CASE WHEN size(sex) = 0 THEN [na] ELSE sex END AS sex,
+            CASE WHEN size(sorted_races) = 0 THEN na
+                ELSE reduce(s = '', i IN sorted_races | CASE WHEN s = '' THEN i ELSE s + ', ' + i END)
+            END AS race
           RETURN DISTINCT
             f.file_id + "_" + COALESCE(study_data_type, nsd) AS file_id_study_data_type,
-            sex
+            sex,
+            race,
+            sorted_races as races
         page_size: 5000
       # Samples
       - name: Samples
@@ -4002,16 +4075,16 @@ indices:
       # study_version
       query: |
         MATCH (s:study)<--(:file)
-        WITH DISTINCT s, "Not specified in data" AS nsd, "Not Applicable" AS na
+        WITH DISTINCT s, "Not specified in data" AS nsd
         SKIP $skip LIMIT $limit
-        WITH s, nsd, na, CASE WHEN s.study_data_types IS NULL OR s.study_data_types = '[]' THEN nsd ELSE replace(replace(replace(s.study_data_types, '[', ''), ']', ''), '"', '') END AS study_data_types
+        WITH s, nsd, CASE WHEN s.study_data_types IS NULL OR s.study_data_types = '[]' THEN nsd ELSE replace(replace(replace(s.study_data_types, '[', ''), ']', ''), '"', '') END AS study_data_types
         RETURN DISTINCT
           s.study_name AS study_name,
           s.study_name AS study_code,
           COALESCE(s.study_acronym, nsd) AS study_acronym,
           COALESCE(s.study_description, nsd) AS study_description,
           COALESCE(s.short_description, nsd) AS short_description,
-          CASE WHEN s.study_external_url IS NULL OR s.study_external_url = '[]' THEN na ELSE replace(replace(replace(s.study_external_url, '[', ''), ']', ''), '"', '') END AS study_external_url,
+          COALESCE(s.study_external_url, nsd) AS study_external_url,
           COALESCE(s.primary_investigator_name, nsd) AS primary_investigator_name,
           COALESCE(s.primary_investigator_email, nsd) AS primary_investigator_email,
           COALESCE(s.co_investigator_name, nsd) AS co_investigator_name,
@@ -4290,6 +4363,8 @@ indices:
       # Participants
       - sex # participant.sex - array
       - subject_ids # participant.participant_id - array
+      - race # participant.race - string
+      - races # participant.race - races_filter - array
       # Samples
       - sample_ids # sample.sample_id - array
       - is_tumor # sample.sample_tumor_status - array
@@ -4510,6 +4585,8 @@ indices:
       - name: "Participants"
         # sex
         # subject_ids
+        # race
+        # races
         query: |
           MATCH (proto:Protocol)
           WITH DISTINCT proto
@@ -4519,13 +4596,29 @@ indices:
           WITH proto, nsd, na,
             COLLECT(DISTINCT p.participant_id) AS participant_ids,
             COLLECT(DISTINCT CASE WHEN p IS NULL THEN null ELSE COALESCE(p.sex, nsd) END) AS sex_values
-          WITH proto, nsd, na, participant_ids, sex_values,
+          CALL {
+            WITH proto
+            OPTIONAL MATCH (proto)-->(samp:sample)-[:of_participant]->(rp:participant)
+            WITH replace(replace(replace(replace(COALESCE(rp.race, ''), '[', ''), ']', ''), '"', ''), ';', ',') AS normalized
+            UNWIND split(normalized, ',') AS part
+            WITH trim(part) AS race_value
+            WHERE race_value <> ''
+            WITH race_value
+            ORDER BY race_value
+            RETURN collect(DISTINCT race_value) AS sorted_races
+          }
+          WITH proto, nsd, na, participant_ids, sex_values, sorted_races,
             CASE WHEN size(participant_ids) > 0 THEN participant_ids[0] ELSE na END AS subject_ids,
-            CASE WHEN size(sex_values) > 0 THEN sex_values[0] ELSE na END AS sex
+            CASE WHEN size(sex_values) > 0 THEN sex_values[0] ELSE na END AS sex,
+            CASE WHEN size(sorted_races) = 0 THEN na
+                ELSE reduce(s = '', i IN sorted_races | CASE WHEN s = '' THEN i ELSE s + ', ' + i END)
+            END AS race
           RETURN DISTINCT
             proto.protocol_pk_id AS protocol_pk_id,
             subject_ids,
-            sex
+            sex,
+            race,
+            sorted_races AS races
         page_size: 5000
       # Samples
       - name: Samples
@@ -4745,6 +4838,555 @@ indices:
             COLLECT(DISTINCT CASE WHEN char IS NULL OR char.Characterization_Name = "[]" THEN null ELSE COALESCE(replace(replace(replace(char.Characterization_Name, '[', ''), ']', ''), '"', ''), nsd) END) AS characterization_names_raw
           RETURN DISTINCT
             proto.protocol_pk_id AS protocol_pk_id,
+            CASE WHEN size(characterization_types_raw)=0 THEN [na] ELSE characterization_types_raw END AS characterization_types,
+            CASE WHEN size(characterization_names_raw)=0 THEN [na] ELSE characterization_names_raw END AS characterization_names
+        page_size: 5000
+  - index_name: "dashboard_race"
+    id_field: "file_id_race"
+    mapping:
+      keyword:
+        - file_id_race
+        - file_id
+        - race # participant.race - single value for this document
+        - races # participant.race - races_filter - array
+        - accesses
+        - studies # study.study_name - array
+        - phs_accession # study.phs_accession - array
+        - study_data_types # study.study_data_types - array
+        - experimental_strategies # file.experimental_strategy_and_data_subtypes - array
+        - file_types # file.file_type - array
+        - sex # participant.sex - array
+        - is_tumor # sample.sample_tumor_status - array
+        - sample_types # sample.sample_type - array
+        - sample_ids # sample.sample_id - array
+        - primary_diagnoses # diagnosis.primary_diagnosis - array
+        - library_strategies # genomic_info.library_strategy - array
+        - library_source_materials # genomic_info.library_source_material - array
+        - library_source_molecules # genomic_info.library_source_molecule - array
+        - library_layouts # genomic_info.library_layout - array
+        - library_selections # genomic_info.library_selection - array
+        - platforms # genomic_info.platform - array
+        - instrument_models # genomic_info.instrument_model - array
+        - reference_genome_assemblies # genomic_info.reference_genome_assembly - array
+        - image_modality # image.image_modality - array
+        - organ_or_tissue # image.organ_or_tissue - array
+        - tissue_fixative # MultiplexMicroscopy.tissue_fixative - array
+        - imaging_assay_type # MultiplexMicroscopy.imaging_assay_type - array
+        - analytical_fractions # proteomic.analytical_fractions - array
+        - instrument_makes # proteomic.instrument_make - array
+        - protocol_names # Protocol.protocol_name - array
+        - protocol_types # Protocol.protocol_type - array
+        - doi_urls # Protocol.doi_url - array
+        - dois # Protocol.doi - array
+        - publication_titles # Publication.Publication_Title - array
+        - publication_statuses # Publication.Publication_Status - array
+        - pub_ids # Publication.DOI_or_Pub_ID - array
+        - nanomaterial_entities # Composition.Nanomaterial_Entity_Type - array
+        - functionalizing_entities # Composition.Functionalizing_Entity_Type - array
+        - characterization_types # Characterization.Characterization_Type - array
+        - characterization_names # Characterization.Characterization_Name - array
+        - program_name # program.program_name - single value
+        - program_acronym # program.program_acronym - single value
+      long:
+        - number_of_study_participants # calculated - single value
+        - number_of_study_samples # calculated - single value
+      boolean:
+        - files_is_supplementary_file_filter
+        - is_supplementary_file # alias for files_is_supplementary_file_filter
+    initial_query:
+      # file_id_race
+      # file_id
+      # race
+      # races
+      query: |
+        MATCH (f:file)
+        WITH DISTINCT f
+        SKIP $skip LIMIT $limit
+        CALL {
+          WITH f
+          OPTIONAL MATCH (f)-[:of_participant]->(rp:participant)
+          WITH replace(replace(replace(replace(COALESCE(rp.race, ''), '[', ''), ']', ''), '"', ''), ';', ',') AS normalized
+          UNWIND split(normalized, ',') AS part
+          WITH trim(part) AS race_value
+          WHERE race_value <> ''
+          WITH race_value
+          ORDER BY race_value
+          RETURN collect(DISTINCT race_value) AS sorted_races
+        }
+        WITH f,
+          CASE WHEN size(sorted_races) = 0 THEN ["Not Applicable"] ELSE sorted_races END AS races
+        UNWIND races AS race
+        RETURN DISTINCT
+          f.file_id + "_" + race AS file_id_race,
+          f.file_id AS file_id,
+          race,
+          race AS races
+      page_size: 5000
+    update_queries:
+      # program
+      - name: Program
+        # program_name
+        # program_acronym
+        query: |
+          MATCH (f:file)
+          WITH DISTINCT f, "Not Applicable" AS na
+          SKIP $skip LIMIT $limit
+          CALL {
+            WITH f
+            OPTIONAL MATCH (f)-[:of_participant]->(rp:participant)
+            WITH replace(replace(replace(replace(COALESCE(rp.race, ''), '[', ''), ']', ''), '"', ''), ';', ',') AS normalized
+            UNWIND split(normalized, ',') AS part
+            WITH trim(part) AS race_value
+            WHERE race_value <> ''
+            WITH race_value
+            ORDER BY race_value
+            RETURN collect(DISTINCT race_value) AS sorted_races
+          }
+          WITH f, na,
+            CASE WHEN size(sorted_races) = 0 THEN ["Not Applicable"] ELSE sorted_races END AS races
+          UNWIND races AS race
+          OPTIONAL MATCH (f)-[:of_study]->(s:study)
+          OPTIONAL MATCH (s)-[:of_program]->(pr:program)
+          WITH f, race, na,
+            COLLECT(DISTINCT CASE WHEN pr IS NULL THEN na ELSE COALESCE(pr.program_name, na) END) AS program_name,
+            COLLECT(DISTINCT CASE WHEN pr IS NULL THEN na ELSE COALESCE(pr.program_acronym, na) END) AS program_acronym
+          RETURN DISTINCT
+            f.file_id + "_" + race AS file_id_race,
+            program_name,
+            program_acronym
+        page_size: 5000
+      # Studies
+      - name: Studies
+        # studies
+        # phs_accession
+        # study_data_types
+        # number_of_study_participants
+        # number_of_study_samples
+        # accesses
+        query: |
+          MATCH (f:file)
+          WITH DISTINCT f
+          SKIP $skip LIMIT $limit
+          OPTIONAL MATCH (f)-[:of_study]->(s:study)
+          CALL {
+            WITH s
+            OPTIONAL MATCH (s)<-[:of_study]-(p:participant)
+            WITH s, count(DISTINCT p) AS number_of_study_participants
+            OPTIONAL MATCH (s)<-[:of_study]-(:participant)<-[:of_participant]-(samp:sample)
+            RETURN number_of_study_participants, count(DISTINCT samp) AS number_of_study_samples
+          }
+          CALL {
+            WITH f
+            OPTIONAL MATCH (f)-[:of_participant]->(rp:participant)
+            WITH replace(replace(replace(replace(COALESCE(rp.race, ''), '[', ''), ']', ''), '"', ''), ';', ',') AS normalized
+            UNWIND split(normalized, ',') AS part
+            WITH trim(part) AS race_value
+            WHERE race_value <> ''
+            WITH race_value
+            ORDER BY race_value
+            RETURN collect(DISTINCT race_value) AS sorted_races
+          }
+          WITH f, s, "Not specified in data" AS nsd, number_of_study_participants, number_of_study_samples,
+            CASE WHEN size(sorted_races) = 0 THEN ["Not Applicable"] ELSE sorted_races END AS races,
+            split(replace(replace(replace(COALESCE(s.study_data_types, ''), '[', ''), ']', ''), '"', ''), ", ") AS study_data_types
+          UNWIND races AS race
+          RETURN DISTINCT
+            f.file_id + "_" + race AS file_id_race,
+            COLLECT(DISTINCT CASE WHEN s IS NULL THEN null ELSE COALESCE(s.study_name, nsd) END) AS studies,
+            COLLECT(DISTINCT CASE WHEN s IS NULL THEN null ELSE COALESCE(s.phs_accession, nsd) END) AS phs_accession,
+            CASE WHEN study_data_types IS NULL OR size(study_data_types)=0 THEN [nsd] ELSE study_data_types END AS study_data_types,
+            COALESCE(s.study_access, nsd) AS accesses,
+            number_of_study_participants,
+            number_of_study_samples
+        page_size: 1000
+      # Files
+      - name: Files
+        # experimental_strategies
+        # file_types
+        # files_is_supplementary_file_filter
+        query: |
+          MATCH (f:file)
+          WITH DISTINCT f
+          SKIP $skip LIMIT $limit
+          CALL {
+            WITH f
+            OPTIONAL MATCH (f)-[:of_participant]->(rp:participant)
+            WITH replace(replace(replace(replace(COALESCE(rp.race, ''), '[', ''), ']', ''), '"', ''), ';', ',') AS normalized
+            UNWIND split(normalized, ',') AS part
+            WITH trim(part) AS race_value
+            WHERE race_value <> ''
+            WITH race_value
+            ORDER BY race_value
+            RETURN collect(DISTINCT race_value) AS sorted_races
+          }
+          WITH f, "Not specified in data" AS nsd, "Not Applicable" AS na,
+            CASE WHEN size(sorted_races) = 0 THEN ["Not Applicable"] ELSE sorted_races END AS races
+          UNWIND races AS race
+          WITH f, race, nsd, na,
+            split(replace(replace(replace(f.experimental_strategy_and_data_subtypes, '[', ''), ']', ''), '"', ''), ", ") AS experimental_strategies
+          WITH f, race, nsd, na,
+            CASE WHEN experimental_strategies IS NULL OR size(experimental_strategies)=0 THEN [nsd] ELSE experimental_strategies END AS experimental_strategies
+          UNWIND experimental_strategies AS experimental_strategy
+          WITH f, race, nsd, na, experimental_strategy
+          WITH f, race, nsd, na,
+            COLLECT(DISTINCT CASE WHEN experimental_strategy IS NULL THEN null ELSE COALESCE(experimental_strategy, nsd) END) AS experimental_strategies,
+            COLLECT(DISTINCT CASE WHEN f IS NULL THEN null ELSE COALESCE(f.file_type, nsd) END) AS file_types,
+            COLLECT(DISTINCT COALESCE(f.is_supplementary_file, false)) AS files_is_supplementary_file_filter
+          WITH f, race, nsd, na,
+            CASE WHEN size(experimental_strategies) = 0 THEN [na] ELSE experimental_strategies END AS experimental_strategies,
+            CASE WHEN size(file_types) = 0 THEN [na] ELSE file_types END AS file_types,
+            files_is_supplementary_file_filter
+          RETURN DISTINCT
+            f.file_id + "_" + race AS file_id_race,
+            experimental_strategies,
+            file_types,
+            files_is_supplementary_file_filter,
+            files_is_supplementary_file_filter AS is_supplementary_file
+        page_size: 5000
+      # Participants
+      - name: Participants
+        # sex
+        # race
+        # races
+        query: |
+          MATCH (f:file)
+          WITH DISTINCT f
+          SKIP $skip LIMIT $limit
+          CALL {
+            WITH f
+            OPTIONAL MATCH (f)-[:of_participant]->(rp:participant)
+            WITH replace(replace(replace(replace(COALESCE(rp.race, ''), '[', ''), ']', ''), '"', ''), ';', ',') AS normalized
+            UNWIND split(normalized, ',') AS part
+            WITH trim(part) AS race_value
+            WHERE race_value <> ''
+            WITH race_value
+            ORDER BY race_value
+            RETURN collect(DISTINCT race_value) AS sorted_races
+          }
+          WITH f, "Not specified in data" AS nsd, "Not Applicable" AS na,
+            CASE WHEN size(sorted_races) = 0 THEN ["Not Applicable"] ELSE sorted_races END AS races
+          UNWIND races AS race
+          OPTIONAL MATCH (f)-[:of_participant]->(p:participant)
+          WITH f, race, na,
+            COLLECT(DISTINCT CASE WHEN p IS NULL THEN null ELSE COALESCE(p.sex, nsd) END) AS sex
+          RETURN DISTINCT
+            f.file_id + "_" + race AS file_id_race,
+            CASE WHEN size(sex) = 0 THEN [na] ELSE sex END AS sex,
+            race,
+            race AS races
+        page_size: 5000
+      # Samples
+      - name: Samples
+        # is_tumor
+        # sample_types
+        # sample_ids
+        query: |
+          MATCH (f:file)
+          WITH DISTINCT f
+          SKIP $skip LIMIT $limit
+          CALL {
+            WITH f
+            OPTIONAL MATCH (f)-[:of_participant]->(rp:participant)
+            WITH replace(replace(replace(replace(COALESCE(rp.race, ''), '[', ''), ']', ''), '"', ''), ';', ',') AS normalized
+            UNWIND split(normalized, ',') AS part
+            WITH trim(part) AS race_value
+            WHERE race_value <> ''
+            WITH race_value
+            ORDER BY race_value
+            RETURN collect(DISTINCT race_value) AS sorted_races
+          }
+          WITH f, "Not specified in data" AS nsd, "Not Applicable" AS na,
+            CASE WHEN size(sorted_races) = 0 THEN ["Not Applicable"] ELSE sorted_races END AS races
+          UNWIND races AS race
+          OPTIONAL MATCH (f)-[:of_participant]->(p:participant)
+          OPTIONAL MATCH (p)<-[:of_participant]-(samp:sample)
+          OPTIONAL MATCH (f)-[:from_sample]->(samp_direct:sample)
+          WITH f, race, nsd, na,
+            COLLECT(DISTINCT CASE WHEN samp IS NULL THEN null ELSE COALESCE(samp.sample_tumor_status, nsd) END) AS is_tumor,
+            COLLECT(DISTINCT CASE WHEN samp IS NULL THEN null ELSE COALESCE(samp.sample_type, nsd) END) AS sample_types,
+            COLLECT(DISTINCT CASE WHEN samp_direct IS NULL THEN null ELSE COALESCE(samp_direct.sample_id, nsd) END) AS sample_ids
+          RETURN DISTINCT
+            f.file_id + "_" + race AS file_id_race,
+            CASE WHEN size(is_tumor) = 0 THEN [na] ELSE is_tumor END AS is_tumor,
+            CASE WHEN size(sample_types) = 0 THEN [na] ELSE sample_types END AS sample_types,
+            CASE WHEN size(sample_ids) = 0 THEN [na] ELSE sample_ids END AS sample_ids
+        page_size: 5000
+      # Diagnoses
+      - name: Diagnoses
+        # primary_diagnoses
+        query: |
+          MATCH (f:file)
+          WITH DISTINCT f
+          SKIP $skip LIMIT $limit
+          CALL {
+            WITH f
+            OPTIONAL MATCH (f)-[:of_participant]->(rp:participant)
+            WITH replace(replace(replace(replace(COALESCE(rp.race, ''), '[', ''), ']', ''), '"', ''), ';', ',') AS normalized
+            UNWIND split(normalized, ',') AS part
+            WITH trim(part) AS race_value
+            WHERE race_value <> ''
+            WITH race_value
+            ORDER BY race_value
+            RETURN collect(DISTINCT race_value) AS sorted_races
+          }
+          WITH f, "Not specified in data" AS nsd, "Not Applicable" AS na,
+            CASE WHEN size(sorted_races) = 0 THEN ["Not Applicable"] ELSE sorted_races END AS races
+          UNWIND races AS race
+          OPTIONAL MATCH (f)-->(p:participant)<--(diag:diagnosis)
+          WITH f, race, na,
+            COLLECT(DISTINCT CASE WHEN diag IS NULL THEN null ELSE COALESCE(diag.primary_diagnosis, nsd) END) AS primary_diagnoses
+          RETURN DISTINCT
+            f.file_id + "_" + race AS file_id_race,
+            CASE WHEN primary_diagnoses IS NULL OR size(primary_diagnoses)=0 THEN [na] ELSE primary_diagnoses END AS primary_diagnoses
+        page_size: 5000
+      # Genomic Info
+      - name: Genomic Info
+        # library_strategies
+        # library_source_materials
+        # library_source_molecules
+        # library_layouts
+        # library_selections
+        # platforms
+        # instrument_models
+        # reference_genome_assemblies
+        query: |
+          MATCH (f:file)
+          WITH DISTINCT f
+          SKIP $skip LIMIT $limit
+          CALL {
+            WITH f
+            OPTIONAL MATCH (f)-[:of_participant]->(rp:participant)
+            WITH replace(replace(replace(replace(COALESCE(rp.race, ''), '[', ''), ']', ''), '"', ''), ';', ',') AS normalized
+            UNWIND split(normalized, ',') AS part
+            WITH trim(part) AS race_value
+            WHERE race_value <> ''
+            WITH race_value
+            ORDER BY race_value
+            RETURN collect(DISTINCT race_value) AS sorted_races
+          }
+          WITH f, "Not specified in data" AS nsd, "Not Applicable" AS na,
+            CASE WHEN size(sorted_races) = 0 THEN ["Not Applicable"] ELSE sorted_races END AS races
+          UNWIND races AS race
+          OPTIONAL MATCH (f)<-[:of_file]-(g:genomic_info)
+          WITH f, race, nsd, na,
+            COLLECT(DISTINCT CASE WHEN g IS NULL THEN null ELSE COALESCE(g.library_strategy, nsd) END) AS library_strategies,
+            COLLECT(DISTINCT CASE WHEN g IS NULL THEN null ELSE COALESCE(g.library_source_material, nsd) END) AS library_source_materials,
+            COLLECT(DISTINCT CASE WHEN g IS NULL THEN null ELSE COALESCE(g.library_source_molecule, nsd) END) AS library_source_molecules,
+            COLLECT(DISTINCT CASE WHEN g IS NULL THEN null ELSE COALESCE(g.library_layout, nsd) END) AS library_layouts,
+            COLLECT(DISTINCT CASE WHEN g IS NULL THEN null ELSE COALESCE(g.library_selection, nsd) END) AS library_selections,
+            COLLECT(DISTINCT CASE WHEN g IS NULL THEN null ELSE COALESCE(g.platform, nsd) END) AS platforms,
+            COLLECT(DISTINCT CASE WHEN g IS NULL THEN null ELSE COALESCE(g.instrument_model, nsd) END) AS instrument_models,
+            COLLECT(DISTINCT CASE WHEN g IS NULL THEN null ELSE COALESCE(g.reference_genome_assembly, nsd) END) AS reference_genome_assemblies
+          RETURN DISTINCT
+            f.file_id + "_" + race AS file_id_race,
+            CASE WHEN size(library_strategies) = 0 THEN [na] ELSE library_strategies END AS library_strategies,
+            CASE WHEN size(library_source_materials) = 0 THEN [na] ELSE library_source_materials END AS library_source_materials,
+            CASE WHEN size(library_source_molecules) = 0 THEN [na] ELSE library_source_molecules END AS library_source_molecules,
+            CASE WHEN size(library_layouts) = 0 THEN [na] ELSE library_layouts END AS library_layouts,
+            CASE WHEN size(library_selections) = 0 THEN [na] ELSE library_selections END AS library_selections,
+            CASE WHEN size(platforms) = 0 THEN [na] ELSE platforms END AS platforms,
+            CASE WHEN size(instrument_models) = 0 THEN [na] ELSE instrument_models END AS instrument_models,
+            CASE WHEN size(reference_genome_assemblies) = 0 THEN [na] ELSE reference_genome_assemblies END AS reference_genome_assemblies
+        page_size: 5000
+      # Imaging
+      - name: Imaging
+        # image_modality
+        # organ_or_tissue
+        # tissue_fixative
+        # imaging_assay_type
+        query: |
+          MATCH (f:file)
+          WITH DISTINCT f
+          SKIP $skip LIMIT $limit
+          CALL {
+            WITH f
+            OPTIONAL MATCH (f)-[:of_participant]->(rp:participant)
+            WITH replace(replace(replace(replace(COALESCE(rp.race, ''), '[', ''), ']', ''), '"', ''), ';', ',') AS normalized
+            UNWIND split(normalized, ',') AS part
+            WITH trim(part) AS race_value
+            WHERE race_value <> ''
+            WITH race_value
+            ORDER BY race_value
+            RETURN collect(DISTINCT race_value) AS sorted_races
+          }
+          WITH f, "Not specified in data" AS nsd, "Not Applicable" AS na,
+            CASE WHEN size(sorted_races) = 0 THEN ["Not Applicable"] ELSE sorted_races END AS races
+          UNWIND races AS race
+          OPTIONAL MATCH (f)<-[:of_file]-(i:image)
+          OPTIONAL MATCH (i)<-[:of_image]-(mm:MultiplexMicroscopy)
+          WITH f, race, nsd, na,
+            COLLECT(DISTINCT CASE WHEN i IS NULL THEN null ELSE COALESCE(i.organ_or_tissue, nsd) END) AS organ_or_tissue,
+            COLLECT(DISTINCT CASE WHEN i IS NULL THEN null ELSE COALESCE(i.image_modality, nsd) END) AS image_modality,
+            COLLECT(DISTINCT CASE WHEN mm IS NULL THEN null ELSE COALESCE(mm.imaging_assay_type, nsd) END) AS imaging_assay_type,
+            COLLECT(DISTINCT CASE WHEN mm IS NULL THEN null ELSE COALESCE(mm.tissue_fixative, nsd) END) AS tissue_fixative
+          RETURN DISTINCT
+            f.file_id + "_" + race AS file_id_race,
+            CASE WHEN size(organ_or_tissue) = 0 THEN [na] ELSE organ_or_tissue END AS organ_or_tissue,
+            CASE WHEN size(image_modality) = 0 THEN [na] ELSE image_modality END AS image_modality,
+            CASE WHEN size(imaging_assay_type) = 0 THEN [na] ELSE imaging_assay_type END AS imaging_assay_type,
+            CASE WHEN size(tissue_fixative) = 0 THEN [na] ELSE tissue_fixative END AS tissue_fixative
+        page_size: 5000
+      # Proteomic
+      - name: Proteomic
+        # analytical_fractions
+        # instrument_makes
+        query: |
+          MATCH (f:file)
+          WITH DISTINCT f
+          SKIP $skip LIMIT $limit
+          CALL {
+            WITH f
+            OPTIONAL MATCH (f)-[:of_participant]->(rp:participant)
+            WITH replace(replace(replace(replace(COALESCE(rp.race, ''), '[', ''), ']', ''), '"', ''), ';', ',') AS normalized
+            UNWIND split(normalized, ',') AS part
+            WITH trim(part) AS race_value
+            WHERE race_value <> ''
+            WITH race_value
+            ORDER BY race_value
+            RETURN collect(DISTINCT race_value) AS sorted_races
+          }
+          WITH f, "Not specified in data" AS nsd, "Not Applicable" AS na,
+            CASE WHEN size(sorted_races) = 0 THEN ["Not Applicable"] ELSE sorted_races END AS races
+          UNWIND races AS race
+          OPTIONAL MATCH (f)<-[:of_file]-(pr:proteomic)
+          WITH f, race, nsd, na,
+            COLLECT(DISTINCT CASE WHEN pr IS NULL THEN null ELSE COALESCE(pr.analytical_fractions, nsd) END) AS analytical_fractions,
+            COLLECT(DISTINCT CASE WHEN pr IS NULL THEN null ELSE COALESCE(pr.instrument_make, nsd) END) AS instrument_makes
+          RETURN DISTINCT
+            f.file_id + "_" + race AS file_id_race,
+            CASE WHEN size(analytical_fractions) = 0 THEN [na] ELSE analytical_fractions END AS analytical_fractions,
+            CASE WHEN size(instrument_makes) = 0 THEN [na] ELSE instrument_makes END AS instrument_makes
+        page_size: 5000
+      # caNanoLab Protocol
+      - name: "caNanoLab Protocol"
+        # protocol_names
+        # protocol_types
+        # doi_urls
+        # dois
+        query: |
+          MATCH (f:file)
+          WITH DISTINCT f
+          SKIP $skip LIMIT $limit
+          CALL {
+            WITH f
+            OPTIONAL MATCH (f)-[:of_participant]->(rp:participant)
+            WITH replace(replace(replace(replace(COALESCE(rp.race, ''), '[', ''), ']', ''), '"', ''), ';', ',') AS normalized
+            UNWIND split(normalized, ',') AS part
+            WITH trim(part) AS race_value
+            WHERE race_value <> ''
+            WITH race_value
+            ORDER BY race_value
+            RETURN collect(DISTINCT race_value) AS sorted_races
+          }
+          WITH f, "Not specified in data" AS nsd, "Not Applicable" AS na,
+            CASE WHEN size(sorted_races) = 0 THEN ["Not Applicable"] ELSE sorted_races END AS races
+          UNWIND races AS race
+          OPTIONAL MATCH (f)<-[*]-(proto:Protocol)
+          WITH f, race, nsd, na,
+            COLLECT(DISTINCT CASE WHEN proto IS NULL THEN null ELSE COALESCE(proto.protocol_name, nsd) END) AS protocol_names_raw,
+            COLLECT(DISTINCT CASE WHEN proto IS NULL THEN null ELSE COALESCE(proto.protocol_type, nsd) END) AS protocol_types_raw,
+            COLLECT(DISTINCT CASE WHEN proto IS NULL THEN null ELSE COALESCE(proto.doi_url, nsd) END) AS doi_urls_raw,
+            COLLECT(DISTINCT CASE WHEN proto IS NULL THEN null ELSE COALESCE(proto.doi, nsd) END) AS dois_raw
+          RETURN DISTINCT
+            f.file_id + "_" + race AS file_id_race,
+            CASE WHEN size(protocol_names_raw)=0 THEN [na] ELSE protocol_names_raw END AS protocol_names,
+            CASE WHEN size(protocol_types_raw)=0 THEN [na] ELSE protocol_types_raw END AS protocol_types,
+            CASE WHEN size(doi_urls_raw)=0 THEN [na] ELSE doi_urls_raw END AS doi_urls,
+            CASE WHEN size(dois_raw)=0 THEN [na] ELSE dois_raw END AS dois
+        page_size: 5000
+      # caNanoLab Publication
+      - name: "caNanoLab Publication"
+        # publication_titles
+        # publication_statuses
+        # pub_ids
+        query: |
+          MATCH (f:file)
+          WITH DISTINCT f
+          SKIP $skip LIMIT $limit
+          CALL {
+            WITH f
+            OPTIONAL MATCH (f)-[:of_participant]->(rp:participant)
+            WITH replace(replace(replace(replace(COALESCE(rp.race, ''), '[', ''), ']', ''), '"', ''), ';', ',') AS normalized
+            UNWIND split(normalized, ',') AS part
+            WITH trim(part) AS race_value
+            WHERE race_value <> ''
+            WITH race_value
+            ORDER BY race_value
+            RETURN collect(DISTINCT race_value) AS sorted_races
+          }
+          WITH f, "Not specified in data" AS nsd, "Not Applicable" AS na,
+            CASE WHEN size(sorted_races) = 0 THEN ["Not Applicable"] ELSE sorted_races END AS races
+          UNWIND races AS race
+          OPTIONAL MATCH (f)-->(samp:sample)<-[*]-(pub:Publication)
+          WITH f, race, nsd, na,
+            COLLECT(DISTINCT CASE WHEN pub IS NULL THEN null ELSE COALESCE(pub.Publication_Title, nsd) END) AS publication_titles_raw,
+            COLLECT(DISTINCT CASE WHEN pub IS NULL THEN null ELSE COALESCE(pub.Publication_Status, nsd) END) AS publication_statuses_raw,
+            COLLECT(DISTINCT CASE WHEN pub IS NULL THEN null ELSE COALESCE(pub.DOI_or_Pub_ID, nsd) END) AS pub_ids_raw
+          RETURN DISTINCT
+            f.file_id + "_" + race AS file_id_race,
+            CASE WHEN size(publication_titles_raw)=0 THEN [na] ELSE publication_titles_raw END AS publication_titles,
+            CASE WHEN size(publication_statuses_raw)=0 THEN [na] ELSE publication_statuses_raw END AS publication_statuses,
+            CASE WHEN size(pub_ids_raw)=0 THEN [na] ELSE pub_ids_raw END AS pub_ids
+        page_size: 5000
+      # caNanoLab Composition
+      - name: "caNanoLab Composition"
+        # nanomaterial_entities
+        # functionalizing_entities
+        query: |
+          MATCH (f:file)
+          WITH DISTINCT f
+          SKIP $skip LIMIT $limit
+          CALL {
+            WITH f
+            OPTIONAL MATCH (f)-[:of_participant]->(rp:participant)
+            WITH replace(replace(replace(replace(COALESCE(rp.race, ''), '[', ''), ']', ''), '"', ''), ';', ',') AS normalized
+            UNWIND split(normalized, ',') AS part
+            WITH trim(part) AS race_value
+            WHERE race_value <> ''
+            WITH race_value
+            ORDER BY race_value
+            RETURN collect(DISTINCT race_value) AS sorted_races
+          }
+          WITH f, "Not specified in data" AS nsd, "Not Applicable" AS na,
+            CASE WHEN size(sorted_races) = 0 THEN ["Not Applicable"] ELSE sorted_races END AS races
+          UNWIND races AS race
+          OPTIONAL MATCH (f)-->(samp:sample)<-[*]-(comp:Composition)
+          WITH f, race, nsd, na,
+            COLLECT(DISTINCT CASE WHEN comp IS NULL OR comp.Nanomaterial_Entity_Type = "[]" THEN null ELSE COALESCE(replace(replace(replace(comp.Nanomaterial_Entity_Type, '[', ''), ']', ''), '"', ''), nsd) END) AS nanomaterial_entities_raw,
+            COLLECT(DISTINCT CASE WHEN comp IS NULL OR comp.Functionalizing_Entity_Type = "[]" THEN null ELSE COALESCE(replace(replace(replace(comp.Functionalizing_Entity_Type, '[', ''), ']', ''), '"', ''), nsd) END) AS functionalizing_entities_raw
+          RETURN DISTINCT
+            f.file_id + "_" + race AS file_id_race,
+            CASE WHEN size(nanomaterial_entities_raw)=0 THEN [na] ELSE nanomaterial_entities_raw END AS nanomaterial_entities,
+            CASE WHEN size(functionalizing_entities_raw)=0 THEN [na] ELSE functionalizing_entities_raw END AS functionalizing_entities
+        page_size: 5000
+      # caNanoLab Characterization
+      - name: "caNanoLab Characterization"
+        # characterization_types
+        # characterization_names
+        query: |
+          MATCH (f:file)
+          WITH DISTINCT f
+          SKIP $skip LIMIT $limit
+          CALL {
+            WITH f
+            OPTIONAL MATCH (f)-[:of_participant]->(rp:participant)
+            WITH replace(replace(replace(replace(COALESCE(rp.race, ''), '[', ''), ']', ''), '"', ''), ';', ',') AS normalized
+            UNWIND split(normalized, ',') AS part
+            WITH trim(part) AS race_value
+            WHERE race_value <> ''
+            WITH race_value
+            ORDER BY race_value
+            RETURN collect(DISTINCT race_value) AS sorted_races
+          }
+          WITH f, "Not specified in data" AS nsd, "Not Applicable" AS na,
+            CASE WHEN size(sorted_races) = 0 THEN ["Not Applicable"] ELSE sorted_races END AS races
+          UNWIND races AS race
+          OPTIONAL MATCH (f)-->(samp:sample)<-[*]-(char:Characterization)
+          WITH f, race, nsd, na,
+            COLLECT(DISTINCT CASE WHEN char IS NULL OR char.Characterization_Type = "[]" THEN null ELSE COALESCE(replace(replace(replace(char.Characterization_Type, '[', ''), ']', ''), '"', ''), nsd) END) AS characterization_types_raw,
+            COLLECT(DISTINCT CASE WHEN char IS NULL OR char.Characterization_Name = "[]" THEN null ELSE COALESCE(replace(replace(replace(char.Characterization_Name, '[', ''), ']', ''), '"', ''), nsd) END) AS characterization_names_raw
+          RETURN DISTINCT
+            f.file_id + "_" + race AS file_id_race,
             CASE WHEN size(characterization_types_raw)=0 THEN [na] ELSE characterization_types_raw END AS characterization_types,
             CASE WHEN size(characterization_names_raw)=0 THEN [na] ELSE characterization_names_raw END AS characterization_names
         page_size: 5000
