@@ -6,7 +6,11 @@ RUN npm ci --omit=dev && npm cache clean --force
 FROM node:26.13.1-trixie-slim AS fnl_base_image
 WORKDIR /usr/src/app
 RUN apt-get update && \
-    DEBIAN_FRONTEND=noninteractive apt-get -y full-upgrade && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --only-upgrade \
+        libc-bin=2.41-12+deb13u6 \
+        libc6=2.41-12+deb13u6 \
+        libssl3t64=3.5.10-1~deb13u1 \
+        openssl-provider-legacy=3.5.10-1~deb13u1 && \
     rm -rf /var/lib/apt/lists/*
 RUN rm -rf \
         /usr/local/lib/node_modules/npm \
