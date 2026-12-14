@@ -9,7 +9,7 @@ COPY src ./src
 RUN mvn -B package -DskipTests
 
 # Production stage
-FROM tomcat:11.0.29-jre25-temurin-noble AS fnl_base_image
+FROM tomcat:11.0.30-jre25-temurin-noble AS fnl_base_image
 # set environment variables
 ENV JAVA_OPTS="-XX:InitialRAMPercentage=25 -XX:MaxRAMPercentage=70"
 ENV TZ="America/New_York"
@@ -24,13 +24,15 @@ RUN apt-get update \
     && apt-get install -y --only-upgrade \
         bsdutils \
         libblkid1 \
-        libexpat1 \
+        libexpat1=2.6.1-2ubuntu0.9 \
         libmount1 \
         libsmartcols1 \
         libssl3t64 \
         libuuid1 \
+        libzstd1=1.5.5+dfsg2-2ubuntu0.1 \
         mount \
         openssl \
+        tar=1.35+dfsg-3ubuntu0.5 \
         util-linux \
     && rm -rf /var/lib/apt/lists/*
 # switch to nonroot user
