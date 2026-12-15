@@ -21,7 +21,7 @@ COPY --from=build /usr/src/app/target/CDS-*.war /usr/local/tomcat/webapps/ROOT.w
 # change ownership of the tomcat directory to the nonroot user
 RUN chown -R nonrootuser:nonrootuser /usr/local/tomcat
 RUN apt-get update \
-    && apt-get install -y --only-upgrade \
+    && apt-get upgrade -y \
     && rm -rf /var/lib/apt/lists/*
 # switch to nonroot user
 USER nonrootuser

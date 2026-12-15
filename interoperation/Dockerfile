@@ -5,9 +5,9 @@ RUN npm ci --omit=dev && npm cache clean --force
 
 FROM node:26.13.1-trixie-slim AS fnl_base_image
 WORKDIR /usr/src/app
-RUN apt-get update && \
-    DEBIAN_FRONTEND=noninteractive apt-get -y full-upgrade && \
-    rm -rf /var/lib/apt/lists/*
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
+    && rm -rf /var/lib/apt/lists/*
 RUN rm -rf \
         /usr/local/lib/node_modules/npm \
         /usr/local/bin/npm \
