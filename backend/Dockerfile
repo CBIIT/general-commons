@@ -9,7 +9,7 @@ COPY src ./src
 RUN mvn -B package -DskipTests
 
 # Production stage
-FROM tomcat:11.0.29-jre25-temurin-noble AS fnl_base_image
+FROM tomcat:11.0.30-jre25-temurin-noble AS fnl_base_image
 # set environment variables
 ENV JAVA_OPTS="-XX:InitialRAMPercentage=25 -XX:MaxRAMPercentage=70"
 ENV TZ="America/New_York"
@@ -20,18 +20,9 @@ RUN useradd -r nonrootuser && rm -rf /usr/local/tomcat/webapps/*
 COPY --from=build /usr/src/app/target/CDS-*.war /usr/local/tomcat/webapps/ROOT.war
 # change ownership of the tomcat directory to the nonroot user
 RUN chown -R nonrootuser:nonrootuser /usr/local/tomcat
+# prefer full apt-get update and upgrade over specific package upgrades
 RUN apt-get update \
-    && apt-get install -y --only-upgrade \
-        bsdutils \
-        libblkid1 \
-        libexpat1 \
-        libmount1 \
-        libsmartcols1 \
-        libssl3t64 \
-        libuuid1 \
-        mount \
-        openssl \
-        util-linux \
+    && apt-get upgrade -y \
     && rm -rf /var/lib/apt/lists/*
 # switch to nonroot user
 USER nonrootuser

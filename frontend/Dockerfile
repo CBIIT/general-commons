@@ -1,3 +1,4 @@
+# apk should not be used to update packages in alpine base images
 FROM node:16.20.2-alpine3.18 as build
 
 WORKDIR /usr/src/app
