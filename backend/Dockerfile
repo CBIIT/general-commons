@@ -22,18 +22,6 @@ COPY --from=build /usr/src/app/target/CDS-*.war /usr/local/tomcat/webapps/ROOT.w
 RUN chown -R nonrootuser:nonrootuser /usr/local/tomcat
 RUN apt-get update \
     && apt-get install -y --only-upgrade \
-        bsdutils \
-        libblkid1 \
-        libexpat1=2.6.1-2ubuntu0.9 \
-        libmount1 \
-        libsmartcols1 \
-        libssl3t64 \
-        libuuid1 \
-        libzstd1=1.5.5+dfsg2-2ubuntu0.1 \
-        mount \
-        openssl \
-        tar=1.35+dfsg-3ubuntu0.5 \
-        util-linux \
     && rm -rf /var/lib/apt/lists/*
 # switch to nonroot user
 USER nonrootuser
