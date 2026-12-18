@@ -972,6 +972,8 @@ type QueryType {
         experimental_strategies: [String] = []
         file_types: [String] = []
         sex: [String] = []
+        race: [String] = []
+        races: [String] = []
         image_modality: [String] = []
         instrument_models: [String] = []
         is_tumor: [String] = []
