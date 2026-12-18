@@ -100,7 +100,28 @@ class PrivateESDataFetcherFileOverviewTest {
         assertTrue(hasTermsFilter(query, "subject_ids", List.of("PART-001")));
         assertTrue(hasTermsFilter(query, "sample_ids", List.of("SAMP-001", "SAMP-002")));
     }
+    // A race selection is a terms filter on the file index field race.
+    @Test
+    void shouldPassRaceFilter() throws Exception {
+        Map<String, Object> params = createBaseParams();
+        params.put("race", List.of("White", "Asian"));
 
+        fetcher.fileOverview(params);
+
+        Map<String, Object> query = queryCaptor.getValue();
+        assertTrue(hasTermsFilter(query, "race", List.of("White", "Asian")));
+    }
+
+    // A races selection is a terms filter on the file index field races.
+    @Test
+    void shouldPassRacesFilter() throws Exception {
+        Map<String, Object> params = createBaseParams();
+        params.put("races", List.of("White", "Asian"));
+
+        fetcher.fileOverview(params);
+
+        assertTrue(hasTermsFilter(queryCaptor.getValue(), "races", List.of("White", "Asian")));
+    }
     // With no order_by, results are sorted by file_name ascending.
     @Test
     void shouldSortByFileNameByDefault() throws Exception {
@@ -131,6 +152,18 @@ class PrivateESDataFetcherFileOverviewTest {
         fetcher.fileOverview(params);
 
         assertEquals(Map.of("study_name_sort", "asc"), queryCaptor.getValue().get("sort"));
+    }
+
+    // race sort on the race field
+    @Test
+    void shouldSortRaceByRaceField() throws Exception {
+        Map<String, Object> params = createBaseParams();
+        params.put("order_by", "race");
+        params.put("sort_direction", "ASC");
+
+        fetcher.fileOverview(params);
+        
+        assertEquals(Map.of("race", "asc"), queryCaptor.getValue().get("sort"));
     }
 
     // Fields from a stubbed hit, such as file_id and file_name, are returned as-is.
