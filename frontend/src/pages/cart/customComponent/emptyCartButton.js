@@ -10,7 +10,7 @@ const EmptyCartButton = ({ classes, filesId = [], emptyCart }) => {
 
   return (
     <>
-      <Button className={classes.emptyCartButton} disabled={filesId.length === 0} disableRipple onClick={() => setDialogOpen(true)}>
+      <Button className={classes.emptyCartButton} disabled={filesId.length === 0} disableTouchRipple onClick={() => setDialogOpen(true)}>
         Empty Cart
       </Button>
       <MuiThemeProvider theme={dialogTheme}>
