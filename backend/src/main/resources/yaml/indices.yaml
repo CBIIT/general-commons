@@ -4054,9 +4054,10 @@ indices:
           MATCH (s:study)
           WITH DISTINCT s
           SKIP $skip LIMIT $limit
-          OPTIONAL MATCH (s)<--(p:participant)
-          WITH DISTINCT s, COUNT(DISTINCT p) AS number_of_participants
-          RETURN DISTINCT s.phs_accession AS phs_accession, number_of_participants, number_of_participants AS numberOfSubjects
+          WITH DISTINCT s.phs_accession AS phs_accession
+          OPTIONAL MATCH (st:study {phs_accession: phs_accession})<--(p:participant)
+          WITH phs_accession, COUNT(DISTINCT p) AS number_of_participants
+          RETURN DISTINCT phs_accession, number_of_participants, number_of_participants AS numberOfSubjects
         page_size: 1
       # Number of samples
       - name: "Number of samples"
@@ -4066,9 +4067,10 @@ indices:
           MATCH (s:study)
           WITH DISTINCT s
           SKIP $skip LIMIT $limit
-          OPTIONAL MATCH (s)<-[*]-(samp:sample)
-          WITH DISTINCT s, COUNT(DISTINCT samp) AS number_of_samples
-          RETURN DISTINCT s.phs_accession AS phs_accession, number_of_samples, number_of_samples AS numberOfSamples
+          WITH DISTINCT s.phs_accession AS phs_accession
+          OPTIONAL MATCH (st:study {phs_accession: phs_accession})<-[*]-(samp:sample)
+          WITH phs_accession, COUNT(DISTINCT samp) AS number_of_samples
+          RETURN DISTINCT phs_accession, number_of_samples, number_of_samples AS numberOfSamples
         page_size: 1
       # Number of files
       - name: "Number of files"
@@ -4078,9 +4080,10 @@ indices:
           MATCH (s:study)
           WITH DISTINCT s
           SKIP $skip LIMIT $limit
-          OPTIONAL MATCH (s)<--(f:file)
-          WITH DISTINCT s, COUNT(DISTINCT f) AS number_of_files
-          RETURN DISTINCT s.phs_accession AS phs_accession, number_of_files, number_of_files AS numberOfFiles
+          WITH DISTINCT s.phs_accession AS phs_accession
+          OPTIONAL MATCH (st:study {phs_accession: phs_accession})<--(f:file)
+          WITH phs_accession, COUNT(DISTINCT f) AS number_of_files
+          RETURN DISTINCT phs_accession, number_of_files, number_of_files AS numberOfFiles
         page_size: 1
       # Number of disease sites
       - name: "Number of disease sites"
@@ -4090,10 +4093,11 @@ indices:
           MATCH (s:study)
           WITH DISTINCT s
           SKIP $skip LIMIT $limit
-          OPTIONAL MATCH (s)<-[*]-(diag:diagnosis)
+          WITH DISTINCT s.phs_accession AS phs_accession
+          OPTIONAL MATCH (st:study {phs_accession: phs_accession})<-[*]-(diag:diagnosis)
           WHERE diag.primary_site IS NOT NULL
-          WITH DISTINCT s, COUNT(DISTINCT diag.primary_site) AS number_of_disease_sites
-          RETURN DISTINCT s.phs_accession AS phs_accession, number_of_disease_sites, number_of_disease_sites AS numberOfDiseaseSites
+          WITH phs_accession, COUNT(DISTINCT diag.primary_site) AS number_of_disease_sites
+          RETURN DISTINCT phs_accession, number_of_disease_sites, number_of_disease_sites AS numberOfDiseaseSites
         page_size: 1
       # Program Name
       - name: "Program Name"
