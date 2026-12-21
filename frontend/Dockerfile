@@ -1,4 +1,3 @@
-# apk should not be used to update packages in alpine base images
 FROM node:16.20.2-alpine3.18 as build
 
 WORKDIR /usr/src/app
@@ -12,7 +11,12 @@ RUN NODE_OPTIONS="--max-old-space-size=4096" npm run build
 
 FROM nginx:1.31.5-alpine3.24-slim as fnl_base_image
 
-RUN apk add --no-cache libcrypto3 libssl3
+RUN apk add --no-cache \
+    busybox=1.37.0-r35 \
+    busybox-binsh=1.37.0-r35 \
+    ssl_client=1.37.0-r35 \
+    libcrypto3 \
+    libssl3
 
 COPY --from=build /usr/src/app/dist /usr/share/nginx/html
 COPY --from=build /usr/src/app/conf/inject.template.js /usr/share/nginx/html/inject.template.js
